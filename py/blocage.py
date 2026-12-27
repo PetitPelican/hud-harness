@@ -23,6 +23,13 @@ porte plus que ce que le paquet écrit lui-même : sa signature, le nom de
 l'agent, le genre d'attente, le nom de l'outil, l'heure. Ni commande, ni
 question, ni chemin, ni message de la fenêtre.
 
+SEULEMENT CE QUE L'HUMAIN NE VOIT PAS (25/12/2026). Une conversation reliée à
+l'app lui montre déjà sa fenêtre : l'avis la doublait, et le guichet reposait la
+question. L'humain : « en ayant des demandes en doublons et plus d'interactions
+entre agents on consomme bcp plus de tokens ». La fiche de la conversation porte
+`bridgeSessionId` quand elle est reliée ; rien ne part alors. Fiche introuvable :
+l'avis part.
+
 CE QU'IL NE FAIT PAS :
   · `idle_prompt` (la fin de tour ordinaire, après 60 s) n'est pas un blocage ;
   · rien sans `HARNAIS_GUICHET` : un autre agent reste à l'octet ;
@@ -127,6 +134,12 @@ def _deja(cle):
     return False
 
 
+def visible(sid):
+    """Vrai si la conversation est reliée à l'app : l'humain y voit la fenêtre."""
+    import neuf
+    return bool((neuf.session(sid) or {}).get("bridgeSessionId"))
+
+
 def ligne(d, agent, maintenant=None):
     """Le message pour le guichet, ou None si cet événement n'en mérite pas."""
     if not isinstance(d, dict) or d.get("notification_type") not in TYPES:
@@ -143,8 +156,8 @@ def ligne(d, agent, maintenant=None):
             quoi += " pour l'outil " + outil
     heure = time.strftime("%H:%M", time.localtime(maintenant))
     cle = "%s|%s|%s" % (d.get("session_id") or "", tid or "", d.get("notification_type"))
-    texte = ("%s [blocage] %s attend quelqu'un depuis %s : %s — la fenêtre est sur son "
-             "écran. Va la lire là-bas, puis préviens l'humain."
+    texte = ("%s [blocage] %s attend quelqu'un depuis %s : %s, que l'app ne montre pas. "
+             "Dis-le à l'humain en une ligne ; ne repose pas la question, n'ouvre rien d'autre."
              % (SIGNATURE, _mot(agent, "un agent"), heure, quoi))
     return texte, cle
 
@@ -169,6 +182,8 @@ def main(entree):
     if texte is None or _deja(cle):
         return
     b = _agents_bin()
+    if visible(d.get("session_id")):
+        return
     if not os.path.isfile(b):
         sys.stderr.write("harnais blocage : l'outil des sessions manque (%s), le guichet n'est pas prévenu\n" % b)
         return

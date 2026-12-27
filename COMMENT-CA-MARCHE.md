@@ -155,7 +155,7 @@ flowchart TD
     EX --> J[journal]
     EX --> U1[compteur d'usage]
     W -->|va lire un fichier| U2[compteur d'usage]
-    W --> F([Fin de tour]) --> AT[attente : 20 gardes]
+    W --> F([Fin de tour]) --> AT[attente : 23 gardes]
     AT -->|tout va bien| H([La main revient à l'humain])
     AT -->|il manque quelque chose| W
 ```
@@ -169,7 +169,7 @@ flowchart TD
 | après une commande shell | `compteur d'usage` | note qu'une note de mémoire a été lue |
 | après une lecture de fichier | `compteur d'usage` | idem, par l'autre porte ; et une fiche de faits périmée ouverte se dit, une fois par session |
 | refus du mode auto | `refus-auto` | note le refus ; la fin de tour le rappelle (voir B17) |
-| fin de tour | `attente` | les vingt gardes |
+| fin de tour | `attente` | les vingt-trois gardes |
 
 **Une seule garde par commande shell (0.19.22).** Jusqu'à 0.19.21, chaque commande
 Bash lançait cinq hooks — `mind-guard`, `production`, `coffre`, `consignes`, `envoi` —,
@@ -203,7 +203,7 @@ garde **rend la main impossible** tant que le défaut est là.
 
 ---
 
-## 5. Les vingt gardes de fin de tour
+## 5. Les vingt-trois gardes de fin de tour
 
 C'est le cœur. Au moment où l'agent s'apprête à rendre la main, dix-sept questions
 sont posées à l'état du projet. Chacune peut le renvoyer travailler. (Les numéros
@@ -228,10 +228,13 @@ sautent : B2 et B3 ont été retirées avec les Rappels, B4 n'en garde que la mo
 | **B16** | sur un agent **expert** (`HARNAIS_PROFIL=expert`) : son **registre local** — ce qui identifie quelqu'un — est suivi par le dépôt, donc partirait avec lui. C'est git qui le dit, aucun modèle n'est appelé (§6 bis) |
 | **B17** | le message final demande à l'humain de **taper une commande** (une ligne ou un bloc qui commence par `!`) — il n'a pas de terminal, il travaille depuis l'app à distance ; ou le mode auto a refusé un geste pendant le tour et le message ne demande pas de passer au **mode edit**. Une seule fois, sans boucle |
 | **B18** | le message final **annonce** une décision attendue de l'humain (« ta réponse est attendue », « attend ta validation », « points à lui poser ») sans la poser — ni aux boutons de l'app, ni en clair avec ses voies numérotées. Une seule fois, sans boucle |
-| **B19** | le message final **pose une question en clair** (une question suivie de ses voies numérotées, ou « 1 oui / 2 non » sur sa ligne) sans l'avoir posée aux boutons de l'app (AskUserQuestion) dans le tour — en session interactive seulement : relancée sans personne (`sdk-cli`) ou d'origine inconnue, le clair reste permis. Une seule fois, sans boucle |
+| **B19** | le message final **pose une question en clair** (une question suivie de ses voies numérotées, « 1 oui / 2 non » sur sa ligne, ou depuis la 1.0.15 un oui/non direct : « tu veux que je… ? », « je lance… ? », « si tu veux, je peux ») sans l'avoir posée aux boutons de l'app (AskUserQuestion) dans le tour — en session interactive seulement : relancée sans personne (`sdk-cli`) ou d'origine inconnue, le clair reste permis. Une seule fois, sans boucle |
 | **B20** | du code a bougé (modifié, ou commité pendant la session) alors que la todo n'a **pas d'étape de parcours en cours** — pas de parcours, ou un parcours fini. Le message dit comment écrire le chantier ; une fois par session (§11 ter, le parcours) |
 | **B21** | des **faits proposés** par cet agent attendent, le chantier est clos (pas d'étape ouverte) et c'est l'humain qui a ouvert le tour, jamais un pair : une question groupée aux boutons, quatre faits au plus — garder, corriger, rejeter —, puis `harnais faits tranche`. Une fois par session et par lot de faits (§6 bis, les faits proposés) |
 | **B22** | le **chantier se clôt** — toutes ses étapes cochées, ou sa section rangée ou remplacée — alors que l'**état** n'a pas bougé depuis le dernier tour où il était ouvert : « on ne ferme pas un chantier sans le dire ». Au-delà de 40 lignes, le message montre `harnais etat range`. Une fois par session, tant que l'état n'a pas bougé ; un chantier déjà clos au premier passage est amnistié (§6 ter, l'état court) |
+| **B23** | un **chantier vu ouvert dans la conversation se ferme** : poser aux boutons « repartir d'une conversation neuve ? ». Sur le oui de l'humain, et lui seul, `/clear` est tapé quand l'agent est au repos ; un message arrivé entre-temps annule, une conversation homonyme ou hors panneau aussi (journal `attente/neuf.log`). Une fois par chantier. **Dormante** hors des dossiers listés dans `~/.claude/harnais-neuf-pilotes`, un par ligne |
+| **B24** | la **file d'attente de HUD** n'est pas vide : avant de conclure, redire ce qui est fait et ce qui reste, une relance par tour (la file est dite aussi à chaque message reçu) |
+| **B25** | un **message d'un coéquipier** (`harnais dis`) est arrivé pendant le tour : le lire avant de rendre la main |
 
 ### La garde B7, pour comprendre l'esprit
 
@@ -643,6 +646,12 @@ Une commande convertit l'un en l'autre (`harnais equipe`, ou `/agentic-agents`).
 crée les autres, pose les frontières, **amorce le carnet d'équipe** — et rien de
 plus : elle **ne découpe pas** le fichier de rôle, parce que le nom d'un rôle
 façonne le comportement de l'agent qui le porte. Ça ne se génère pas.
+
+**Qui fait quoi (1.0.4).** Le briefing d'un agent d'équipe dit ce que chaque
+coéquipier a en cours, lu dans sa todo (moins de sept jours) : rien à écrire,
+aucun message. Et le carnet n'attend plus la tâche cochée pour un arrêt : sous
+une tâche ouverte, une ligne `↗ <agent> : bloqué …` ou `↗ <agent> : question …`
+part aussi.
 
 **Le carnet se juge sur chiffres (lot 4.2).** `harnais mesure` donne, par agent
 d'équipe, les annonces qui lui sont adressées par un autre (`↗ <lui> :` ou

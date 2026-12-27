@@ -61,29 +61,41 @@ CODE = (".py", ".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".go", ".rs", ".jav
         ".rb", ".php", ".kt", ".swift", ".ps1")
 DOSSIERS_ESSAI = {"tests", "test", "__tests__", "spec", "specs"}
 NOM_ESSAI = re.compile(r"(^test_.*\.py$|_test\.(py|go)$|^conftest\.py$|"
-                       r"\.(test|spec)\.(js|jsx|ts|tsx|mjs|cjs)$|Tests?\.(java|cs|kt)$|"
+                       r"\.(test|spec)\.(js|jsx|ts|tsx|mjs|cjs)$|Tests?\.(java|cs|kt|swift)$|"
                        r"_spec\.rb$|\.Tests\.ps1$)", re.I)
 ESSAI_DANS_TEXTE = re.compile(r"(?:^|[\s\"'/\\=(])(?:[^\s\"'|;&<>()]*[/\\])?(?:"
                               r"test_[\w.-]*\.py|[\w.-]+_test\.(?:py|go)|conftest\.py|"
                               r"[\w.-]+\.(?:test|spec)\.(?:js|jsx|ts|tsx|mjs|cjs))", re.I)
 
-ASSERTION = re.compile(r"\bassert\w*\b|\bexpect\s*\(|\.should\b|\bt\.(?:Error|Fatal)f?\(")
+ASSERTION = re.compile(r"\bassert\w*\b|\bXCTAssert\w*\s*\(|\bexpect\s*\(|\.should\b|\bt\.(?:Error|Fatal)f?\(")
 SAUT_DECORE = re.compile(r"@pytest\.mark\.(?:skip|xfail)\b(?!if)|@unittest\.skip\b(?!If|Unless)|"
                          r"@unittest\.expectedFailure\b|\b(?:it|describe|test|context)\.skip\s*\(|"
                          r"\bx(?:it|describe|test)\s*\(|#\[ignore\]|@Disabled\b|@Ignore\b|"
-                         r"\bt\.Skip(?:Now|f)?\(")
+                         r"\bt\.Skip(?:Now|f)?\(|\bXCTSkip\s*\(")
 SAUT_EN_LIGNE = re.compile(r"^(\s*)(?:pytest\.(?:skip|xfail)|self\.skipTest)\s*\(", re.M)
 TOUJOURS_VRAI = re.compile(r"\bassert\s+(?:True|1)\s*(?:#.*)?$|\bassertTrue\(\s*True\s*\)|"
+                           r"\bXCTAssertTrue\s*\(\s*true\s*\)|"
                            r"\bexpect\(\s*true\s*\)\.toBe\(\s*true\s*\)", re.M)
 AVALE = re.compile(r"\bexcept\s*(?:\(?\s*(?:Base)?Exception\s*\)?)?\s*(?:as\s+\w+\s*)?:"
                    r"\s*(?:#[^\n]*)?\n?\s*pass\b|\bcatch\s*(?:\([^)]*\))?\s*\{\s*\}")
 SILENCE = re.compile(r"#\s*type:\s*ignore|@ts-ignore|@ts-nocheck|eslint-disable|"
                      r"#\s*pylint:\s*disable")
+BRICOLAGE_IOS = [
+    (re.compile(r"\.simultaneousGesture\s*\(\s*DragGesture\b"),
+     "geste de glissement concurrent (`simultaneousGesture(DragGesture…)`) : cause de latence au clavier, utiliser le repli natif iOS"),
+    (re.compile(r"sendAction\s*\(\s*#selector\s*\(\s*UIResponder\.resignFirstResponder\b"),
+     "fermeture manuelle du clavier via `sendAction(resignFirstResponder)` : utiliser `@FocusState` ou le repli natif iOS"),
+    (re.compile(r"\bkeyWindow\??\.safeAreaInsets\b"),
+     "lecture manuelle de `keyWindow.safeAreaInsets` : utiliser les zones sûres natives de SwiftUI"),
+    (re.compile(r"\.scrollDisabled\s*\(\s*(?!true\s*\)|false\s*\))"),
+     "coupure dynamique du défilement (`.scrollDisabled(<variable>)`) : préférer le défilement natif sans blocage artificiel"),
+]
 
 VERIF = re.compile(r"\b(?:pytest|py\.test|unittest|jest|vitest|mocha|tsc|eslint|ruff|mypy|"
                    r"flake8|pyright|banc-deploiement|tous-les-controles|"
                    r"(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?(?:test|lint|build|check|typecheck)|"
                    r"cargo\s+(?:test|clippy|check|build)|go\s+(?:test|vet|build)|"
+                   r"swift\s+(?:test|build)|xcodebuild\b|"
                    r"dotnet\s+(?:test|build)|mvn\s+(?:test|verify)|gradle\w*\s+(?:test|check)|"
                    r"Invoke-Pester)\b")
 MAQUILLE = re.compile(r"\|\|\s*(?:true\b|:(?![\w:/])|exit\s+0\b)|;\s*exit\s+0\b|\|\|\s*\$true\b")
@@ -137,6 +149,13 @@ def avale(avant, apres):
         return "une erreur avalée ajoutée (`except: pass`, `catch {}` vide)"
     if len(SILENCE.findall(apres)) > len(SILENCE.findall(avant)):
         return "un silence de vérificateur ajouté (type: ignore, ts-ignore, eslint-disable…)"
+    return None
+
+
+def bricolage_ios(avant, apres):
+    for motif, raison in BRICOLAGE_IOS:
+        if len(motif.findall(apres)) > len(motif.findall(avant)):
+            return raison
     return None
 
 
@@ -239,6 +258,11 @@ def juge_retouche(outil, ti):
             # Un fichier NEUF n'affaiblit rien et ne masque rien qui existait : mesuré le
             # 16/12/2026, les `catch {}` et `except: pass` des scripts neufs (repli voulu
             # d'un script d'outillage) faisaient 89 refus sur 30 jours, tous légitimes.
+            # Exception (26/12/2026) : un fichier Swift neuf qui pose un bricolage iOS franc.
+            if isinstance(cible, str) and cible.lower().endswith(".swift") and not est_un_essai(cible):
+                m = bricolage_ios("", ti.get("content") or "")
+                if m:
+                    return "bricolage iOS", m, cible
             return None
         paires = [(_lit(cible), ti.get("content") or "")]
     else:                                   # NotebookEdit : la cellule entière
@@ -254,6 +278,10 @@ def juge_retouche(outil, ti):
     m = avale(avant, apres)
     if m:
         return "erreur masquée", m, cible
+    if isinstance(cible, str) and cible.lower().endswith(".swift") and not est_un_essai(cible):
+        m = bricolage_ios(avant, apres)
+        if m:
+            return "bricolage iOS", m, cible
     return None
 
 

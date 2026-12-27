@@ -14,7 +14,7 @@ import sys
 MINIMUM = (3, 9)
 # Les hooks qui REFUSENT quand ils sont absents rendent 2 ; tous les autres 1.
 _REFUSE = ("mind-guard", "consignes", "production", "coffre", "sous-agent", "garde-commande",
-           "contournement")
+           "contournement", "crochets-projet")
 
 
 def _trop_vieux(sous):
@@ -75,6 +75,10 @@ TABLE = {
     "atelier-monte": ("atelier", "main", "code"),
     "equipe":        ("equipe", "main", "code"),
     "equipe-vue":    ("vue", "main", "code"),
+    "dis":           ("boite", "main", "code"),
+    "passation":     ("boite", "passation", "code"),
+    "savoirs":       ("savoirs", "main", "code"),
+    "crochets-projet": ("projet_crochets", "main", "stdin"),
     "brain-migre":   ("migration", "main", "code"),
     "mise-a-niveau": ("niveau", "main", "code"),
     "demenage":      ("demenage", "main", "code"),
@@ -82,6 +86,7 @@ TABLE = {
     "versions":      ("versions", "main", "code"),
     "verifie":       ("verifie", "main", "code"),
     "mesure":       ("mesure", "main", "code"),
+    "sauvegarde":   ("sauvegarde", "main", "code"),
     "demandes":      ("demandes", "main", "code"),
     "savoir-faire":  ("savoir_faire", "main", "code"),
     "faits":         ("faits", "main", "code"),
@@ -107,9 +112,15 @@ POSER LE HARNAIS SUR UN PROJET — le seul geste à connaître pour démarrer :
   mise-a-niveau  amène un projet, mono ou équipe, à la forme actuelle — `--atelier` pour tous
   demenage     passe une équipe `brain/` à « un dossier par agent » (code et mémoire)
                à blanc par défaut · `--apply --agents-arretes`
+  dis          un message à un coéquipier : `dis <agent> "<message>"`
+  passation    le récap que la conversation suivante de l'agent recevra
+  crochets-projet  sous Antigravity : les gardes déclarées par le projet
+  savoirs      recopie les savoir-faire là où Antigravity les lit
   equipe-vue   l'état de tous les projets d'un atelier — terminal ou `--html`
   mesure       les chiffres du parc, agent par agent : versions, battement des crochets,
                renvois par garde, mémoire, savoir-faire, parcours · `--json` (0.21.0)
+  sauvegarde   `inventaire` : ce que la sauvegarde de l'atelier emporterait (forme et
+               mémoire des agents et du compte), à blanc · `--json` (1.1.0)
   savoir-faire chaque savoir-faire d'un agent : appels, occasions, réflexe ; utilisé,
                oublié ou sans occasion · `--jours 60` `--json` (0.21.0)
   demandes     les mots que l'humain a tapés dans ce projet, tous agents, le plus récent

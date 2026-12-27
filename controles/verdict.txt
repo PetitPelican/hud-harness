@@ -1,7 +1,7 @@
-controles: verdict du 2026-12-22 15:20
-source: py=48da630c8a4499c3c1bfa7880c14e5d882553146 hooks=f66e268ca94dcabd4d158c57d7d37b5adccea6d5 skills=2b7feea67cc8691dfdbec6aa802683d70b903b32
+controles: verdict du 2026-12-27 21:07
+source: py=8b04f6da5ff13b8c3693888db10cc528ebb4a4fd hooks=70a5ce34db462f3204448ba76af9e8349cad4435 skills=2b7feea67cc8691dfdbec6aa802683d70b903b32
 ecarts: 0 sur 28
-pas mesures sur ce poste: 3 controle(s), 8 garantie(s)
+pas mesures sur ce poste: 1 controle(s), 8 garantie(s)
 binaire livre: OK
 temoins du lanceur: OK
 - OK         compteur d'usage · témoin usage · 3 cas figés au commit e406beb2 (origine python) · contre-exemple douze-charges ≠ voie-du-shell · registre plafonné à 40 · 8/8 propriété
@@ -15,8 +15,8 @@ temoins du lanceur: OK
 - OK         fin de tour · mémoire · témoin attente-mem · 2 cas figés au commit e3cc1945 (origine rust) · contre-exemple garde qui mord ≠ constat qui tient · 2/2 cas ont fait bouger la co
 - OK         relecteur (Rust seul) · LA BOUCLE TIENT — dépôt, verdict, blocage, et aucun agent coincé
 - OK         conversion en équipe · témoins : blanc muet, 4 agents montés, carnet amorcé, briefing servi depuis un dossier d'agent : True · ÉCARTS : AUCUN — conversion, périmètres, carne
-- PAS MESURÉ canal de déploiement · détail dans la sortie du banc, sur le poste
-- PAS MESURÉ formes réelles · détail dans la sortie du banc, sur le poste
+- OK         canal de déploiement · détail dans la sortie du banc, sur le poste
+- OK         formes réelles · détail dans la sortie du banc, sur le poste
 - OK         ménage (témoin figé) · 0 écart(s)
 - OK         équipe (témoin figé) · 0 écart(s)
 - OK         vue d'équipe (témoin figé) · 0 écart(s)
@@ -36,5 +36,5 @@ temoins du lanceur: OK
     pas mesuré ici : toujours rien vers les Rappels — aucun appel journalisé, mais le piège est aveugle sur ce système
     pas mesuré ici : …et sans le réglage non plus, rien vers les Rappels — aucun appel journalisé, mais le piège est aveugle sur ce système
     pas mesuré ici : 7 témoin — la 0.12.6 (macOS arm64) ne s'exécute pas sur ce système
-- OK         doc et code · témoin : 246 citation(s), 26 compétence(s), 35 chemin(s) relevés, 20 gardes, 7 questions, 0 écart(s)
+- OK         doc et code · témoin : 253 citation(s), 27 compétence(s), 36 chemin(s) relevés, 23 gardes, 7 questions, 0 écart(s)
 - PAS MESURÉ garde du coffre · Doppler n'est pas installé sur ce poste — aucune commande n'a été jouée.

@@ -844,16 +844,60 @@ class EssaisMotif(unittest.TestCase):
                   "**Je passe le Mac en 0.19.6 ?** 1 oui / 2 pas encore",
                   "Ta réponse :\n\n1. Oui, la base.\n2. Pas maintenant.",
                   "On garde lequel ?\n1 → l'ancien\n2 → le nouveau",
-                  "Le plan attend ta validation :\n- 1) phase 1\n- 2) phase 2"):
+                  "Le plan attend ta validation :\n- 1) phase 1\n- 2) phase 2",
+                  "Tu veux que je continue ?",
+                  "Je n'envoie pas sur TestFlight sans ton feu vert. **Tu veux que je lance l'envoi de la version 27 sur TestFlight (DEV) maintenant ?**",
+                  "Si tu veux, je peux lancer dès maintenant la première étape pendant que PO avance.",
+                  "Veux-tu que je transmette ça à HUD ?",
+                  "Je lance le déploiement maintenant ?",
+                  "Je publie ?\n1. oui",
+                  "Dis-moi si tu veux que je continue."):
             self.assertTrue(attente.questions_en_clair(q), q)
-        # TÉMOINS : des listes qui ne demandent rien, et une question sans voies.
+        # TÉMOINS : des listes qui ne demandent rien, citations, questions rhétoriques,
+        # et un message qui porte déjà une question posée aux boutons.
         for rien in ("Ce que j'ai fait :\n1. la base\n2. le site\n3. la page d'aide",
                      "Étapes de la mise à jour :\n1. marché\n2. inscriptions",
                      "Pourquoi ? Parce que le banc était relatif.\nEnsuite :\n1. a\n2. b",
-                     "Tu veux que je continue ?",
-                     "Je publie ?\n1. oui",
-                     attente.BOUTONS + " Je publie ? Oui Non\nJe publie ?\n1. oui\n2. non"):
+                     "> Tu veux que je continue ?",
+                     "```txt\nTu veux que je continue ?\n```",
+                     "Pourquoi ce choix ?\n1. plus simple",
+                     attente.BOUTONS + " Je publie ? Oui Non\nTu veux que je continue ?"):
             self.assertEqual(attente.questions_en_clair(rien), [], rien)
+
+    def test_boutons_obligatoires_sous_antigravity(self):
+        import antigravity
+        # 1. Sans ask_question dans le tour courant → B19 mord sous Antigravity.
+        j1 = os.path.join(self.maison, "agy-sans.jsonl")
+        with open(j1, "w", encoding="utf-8") as f:
+            f.write(json.dumps({"source": "USER_EXPLICIT", "type": "USER_INPUT", "content": "Fais le point"}) + "\n")
+            f.write(json.dumps({"source": "MODEL", "type": "PLANNER_RESPONSE",
+                                "content": "C'est prêt. Tu veux que je lance l'envoi maintenant ?"}) + "\n")
+        d1 = antigravity.entree({"hookEventName": "Stop", "transcriptPath": j1, "cwd": self.maison, "conversationId": "agy-b19-1"})
+        rc, err = self.appelle("attente", d1)
+        self.assertEqual(rc, 2, err)
+        self.assertIn("AskUserQuestion", err)
+        # 2. Avec ask_question dans le tour courant → passe (ne renvoie pas).
+        j2 = os.path.join(self.maison, "agy-avec.jsonl")
+        with open(j2, "w", encoding="utf-8") as f:
+            f.write(json.dumps({"source": "USER_EXPLICIT", "type": "USER_INPUT", "content": "Fais le point"}) + "\n")
+            f.write(json.dumps({"source": "MODEL", "type": "PLANNER_RESPONSE", "content": "Tu veux que je lance ?",
+                                "tool_calls": [{"name": "ask_question", "args": {"questions": "[]"}}]}) + "\n")
+        d2 = antigravity.entree({"hookEventName": "Stop", "transcriptPath": j2, "cwd": self.maison, "conversationId": "agy-b19-2"})
+        rc, err = self.appelle("attente", d2)
+        self.assertEqual((rc, err), (0, ""))
+        # 3. ask_question dans un tour PRÉCÉDENT seulement → B19 mord sur la nouvelle question en clair.
+        j3 = os.path.join(self.maison, "agy-vieux.jsonl")
+        with open(j3, "w", encoding="utf-8") as f:
+            f.write(json.dumps({"source": "USER_EXPLICIT", "type": "USER_INPUT", "content": "Tour 1"}) + "\n")
+            f.write(json.dumps({"source": "MODEL", "type": "PLANNER_RESPONSE", "content": "Question 1",
+                                "tool_calls": [{"name": "ask_question", "args": {"questions": "[]"}}]}) + "\n")
+            f.write(json.dumps({"source": "USER_EXPLICIT", "type": "USER_INPUT", "content": "Tour 2"}) + "\n")
+            f.write(json.dumps({"source": "MODEL", "type": "PLANNER_RESPONSE",
+                                "content": "Si tu veux, je peux lancer dès maintenant."}) + "\n")
+        d3 = antigravity.entree({"hookEventName": "Stop", "transcriptPath": j3, "cwd": self.maison, "conversationId": "agy-b19-3"})
+        rc, err = self.appelle("attente", d3)
+        self.assertEqual(rc, 2, err)
+        self.assertIn("AskUserQuestion", err)
 
     def test_une_annonce_sans_question_est_renvoyee_une_fois(self):
         rc, err = self.fin_de_tour("Point fait. Le plan de chantier attend toujours ta validation.", session="a1")

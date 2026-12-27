@@ -452,6 +452,9 @@ AILLEURS = {
     "B20-sans-etape": ("tests/test_parcours_controle.py", "class SansEtape"),
     "B21-faits-candidats": ("tests/test_faits.py", "def test_B21_la_fin_de_tour_exige_la_question_une_fois"),
     "B22-etat-a-la-cloture": ("tests/test_etat.py", "def test_B22_la_cloture_sans_etat_renvoie_une_fois_par_session"),
+    "B25-boite": ("tests/test_boite.py", "def test_un_message_arrive_pendant_le_tour_est_remis_a_la_fin"),
+    "B24-file-hud": ("tests/test_file_hud.py", "def test_toute_fin_de_tour_dit_ce_qui_reste_une_fois_par_tour"),
+    "B23-neuf": ("tests/test_neuf.py", "def test_demande_une_fois_a_la_fermeture"),
 }
 for _g, (_f, _rep) in sorted(AILLEURS.items()):
     _p = _DEPOT/_f

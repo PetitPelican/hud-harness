@@ -115,7 +115,7 @@
             "timeout": 10
           }
         ],
-        "matcher": "Artifact"
+        "matcher": "^(Artifact|mcp__claude[-_]artifacts__(publish_files|publish_version|create_from_type))$"
       }
     ],
     "PostToolUse": [
@@ -167,7 +167,7 @@
             "timeout": 10
           }
         ],
-        "matcher": "Artifact"
+        "matcher": "^(Artifact|mcp__claude[-_]artifacts__(publish_files|publish_version))$"
       }
     ],
     "Stop": [

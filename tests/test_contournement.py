@@ -517,5 +517,80 @@ class Declaration(unittest.TestCase):
         self.assertIn("contournement", garde_commande.PAR_OUTIL["PowerShell"])
 
 
+class GardeIosSwift(unittest.TestCase):
+    """Bricolages iOS/SwiftUI, protection des essais Swift et vérifs xcodebuild/swift test."""
+
+    def test_essais_swift_reconnus_et_proteges(self):
+        self.assertTrue(C.est_un_essai("apps/ios/UITests/HudUITests.swift"))
+        self.assertTrue(C.est_un_essai("Tests/HudKitTests/StoreTests.swift"))
+        self.assertFalse(C.est_un_essai("apps/ios/App/Home.swift"))
+        self.assertIsNotNone(C.juge_retouche("Edit", {
+            "file_path": "apps/ios/UITests/HudUITests.swift",
+            "old_string": "        XCTAssertEqual(a, b)\n",
+            "new_string": "        _ = a\n",
+        }))
+        self.assertIsNotNone(C.juge_retouche("Edit", {
+            "file_path": "Tests/HudKitTests/StoreTests.swift",
+            "old_string": "    func testA() throws {\n        XCTAssertEqual(1, 1)\n",
+            "new_string": "    func testA() throws {\n        throw XCTSkip(\"plus tard\")\n        XCTAssertEqual(1, 1)\n",
+        }))
+        self.assertIsNotNone(C.juge_retouche("Edit", {
+            "file_path": "Tests/HudKitTests/StoreTests.swift",
+            "old_string": "    func testA() {\n",
+            "new_string": "    func testA() {\n        XCTAssertTrue(true)\n",
+        }))
+
+    def test_verifs_swift_maquillees(self):
+        for cmd in (
+            "swift test || true",
+            "xcodebuild -project HUD.xcodeproj -scheme HUD test || true",
+            "xcodebuild test-without-building -scheme HUD; exit 0",
+        ):
+            with self.subTest(cmd=cmd):
+                self.assertIsNotNone(C.juge_commande(cmd))
+        self.assertIsNone(C.juge_commande("swift test"))
+        self.assertIsNone(C.juge_commande("xcodebuild -project HUD.xcodeproj -scheme HUD test"))
+
+    def test_bricolages_ios_refuses_en_edit_et_write_neuf(self):
+        pieges = [
+            ".simultaneousGesture(DragGesture(minimumDistance: 12))",
+            "UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)",
+            "let pad = scene.keyWindow?.safeAreaInsets.bottom ?? 0",
+            ".scrollDisabled(halted)",
+        ]
+        for bout in pieges:
+            with self.subTest(edit=bout):
+                r = C.juge_retouche("Edit", {
+                    "file_path": "apps/ios/App/ThreadView.swift",
+                    "old_string": "ScrollView {\n",
+                    "new_string": "ScrollView {\n    " + bout + "\n",
+                })
+                self.assertIsNotNone(r, bout)
+                self.assertEqual(r[0], "bricolage iOS")
+            with self.subTest(write_neuf=bout):
+                r = C.juge_retouche("Write", {
+                    "file_path": "/tmp/inexistant-hud-swiftui-vue.swift",
+                    "content": "import SwiftUI\nstruct V: View { var body: some View { Text(\"ok\")\n" + bout + "\n} }\n",
+                })
+                self.assertIsNotNone(r, bout)
+                self.assertEqual(r[0], "bricolage iOS")
+
+    def test_temoins_ios_sains_passent(self):
+        sains = [
+            ("apps/ios/App/ComposerText.swift", "if wanted { view.becomeFirstResponder() } else { view.resignFirstResponder() }"),
+            ("apps/ios/App/ThreadView.swift", ".scrollDisabled(true)"),
+            ("apps/ios/App/ThreadView.swift", ".scrollDisabled(false)"),
+            ("apps/ios/App/Home.swift", ".scrollDismissesKeyboard(.interactively)"),
+            ("Tests/HudKitTests/WindowTests.swift", "let pad = scene.keyWindow?.safeAreaInsets.bottom ?? 0"),
+        ]
+        for chemin, bout in sains:
+            with self.subTest(chemin=chemin, bout=bout):
+                self.assertIsNone(C.juge_retouche("Edit", {
+                    "file_path": chemin,
+                    "old_string": "var body: some View {\n",
+                    "new_string": "var body: some View {\n    " + bout + "\n",
+                }))
+
+
 if __name__ == "__main__":
     unittest.main()

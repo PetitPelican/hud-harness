@@ -10,6 +10,7 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "py"))
 import blocage  # noqa: E402
+import demandes  # noqa: E402
 
 LANCEUR = os.path.join(os.path.dirname(__file__), "..", "bin", "harnais")
 
@@ -135,6 +136,7 @@ class Hook(unittest.TestCase):
     def lance(self, guichet="QA", session=None, genre="permission_prompt", projet=None, veille=VEILLE):
         env = dict(os.environ, HARNAIS_AGENTS_BIN=self.faux, VEILLE=veille,
                    CLAUDE_PLUGIN_DATA=os.path.join(self.d, "data"),
+                   CLAUDE_CONFIG_DIR=os.path.join(self.d, "conf"),
                    CLAUDE_PROJECT_DIR=projet or os.path.join(self.d, "Alpha", "agents", "Alpha OPS"))
         env.pop("HARNAIS_GUICHET", None)
         if guichet:
@@ -180,6 +182,20 @@ class Hook(unittest.TestCase):
         self.lance(session="temoin")       # TÉMOIN : un autre blocage, lui, part
         self.assertEqual(self.attend(2, puis_rien=3.0).count("[blocage]"), 2)
 
+    def fiche(self, session, **plus):
+        d = os.path.join(self.d, "conf", "sessions")
+        os.makedirs(d, exist_ok=True)
+        with open(os.path.join(d, session + ".json"), "w", encoding="utf-8") as f:
+            json.dump(dict({"sessionId": session}, **plus), f)
+
+    def test_visible_dans_l_app_rien_ne_part(self):
+        """25/12/2026 : l'humain voit la fenêtre, l'avis ne fait que la doubler."""
+        self.fiche("vue", bridgeSessionId="cse_x")
+        self.fiche("cachee", bridgeSessionId=None)
+        self.lance(session="vue")
+        self.lance(session="cachee")                             # TÉMOIN : sans pont, l'avis part
+        self.assertEqual(self.attend(1, puis_rien=3.0).count("[blocage]"), 1)
+
     def test_temoins_rien_ne_part(self):
         self.lance(guichet="")                                  # pas de guichet déclaré
         self.lance(genre="idle_prompt")                          # fin de tour ordinaire
@@ -187,6 +203,28 @@ class Hook(unittest.TestCase):
         self.lance(projet=os.path.join(self.d, "Alpha", "agents", "QA"))   # le guichet lui-même
         self.lance(session="temoin")       # TÉMOIN : le faux outil répond bien
         self.assertEqual(self.attend(1).count("[blocage]"), 1)
+
+
+class Registre(unittest.TestCase):
+    def test_l_avis_n_est_pas_une_demande_de_l_humain(self):
+        texte, _ = blocage.ligne(evenement("/nulle/part"), "PO Pro")
+        self.assertFalse(demandes.est_humaine(texte))
+        self.assertTrue(demandes.est_humaine("corrige les avis"))     # TÉMOIN
+
+    def test_les_avis_deja_notes_ne_se_relisent_pas(self):
+        texte, _ = blocage.ligne(evenement("/nulle/part"), "PO Pro")
+        with tempfile.TemporaryDirectory() as d:
+            avant = os.environ.get("CLAUDE_PLUGIN_DATA")
+            os.environ["CLAUDE_PLUGIN_DATA"] = d
+            try:
+                demandes.note("c", "QA", "s", texte)
+                demandes.note("c", "QA", "s", "corrige les avis")
+                self.assertEqual([e["texte"] for e in demandes.lis("c")], ["corrige les avis"])
+            finally:
+                if avant is None:
+                    del os.environ["CLAUDE_PLUGIN_DATA"]
+                else:
+                    os.environ["CLAUDE_PLUGIN_DATA"] = avant
 
 
 if __name__ == "__main__":

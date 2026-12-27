@@ -213,6 +213,11 @@ CAS = [
     ("artefacts", "PreToolUse", "Artifact", _artefacts,
      _pre("Artifact", lambda c: {"action": "publish", "file_path": os.path.join(c, "page.html")}),
      _pre("Artifact", {"action": "list"}), "NEUF"),
+    ("artefacts-fichiers", "PreToolUse", "mcp__claude-artifacts__publish_files", _artefacts,
+     _pre("mcp__claude-artifacts__publish_files", lambda c: {"title": "Page", "files": [
+         {"as": "index.html", "path": os.path.join(c, "page.html")}]}),
+     _pre("mcp__claude-artifacts__publish_files", lambda c: {"slug": "abc", "base_version": "1", "files": [
+         {"as": "index.html", "path": os.path.join(c, "page.html")}]}), "NEUF"),
     ("attente", "Stop", None, _attente,
      _stop("C'est fait. Pour finir, lance :\n\n```\n! python3 reglages.py\n```\n"),
      _stop("C'est fait. Réponds « go » et je continue."), "pas de terminal"),
@@ -251,7 +256,7 @@ CAS = [
 # Un cas nommé autrement que le crochet qui le sert.
 CROCHET = {"avant-commit": "garde-commande", "reponse-muette": "questions",
            "powershell-coffre": "garde-commande", "powershell-consignes": "garde-commande",
-           "coffre-casse": "coffre", "powershell-memoire": "garde-commande",
+           "coffre-casse": "coffre", "powershell-memoire": "garde-commande", "artefacts-fichiers": "artefacts",
            "powershell-production": "garde-commande", "powershell-envoi": "garde-commande",
            "rafale": "garde-commande"}
 

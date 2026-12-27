@@ -649,6 +649,20 @@ dans ton `todo.md`, une ligne :
 
     ↗ <agent> : <ce que tu as changé chez lui, et où>
 
+Sans attendre d'avoir fini, sous une tâche encore ouverte, la même ligne qui
+commence par `bloqué` ou `question` part aussi :
+
+    ↗ <agent> : bloqué, <ce qui te manque>
+    ↗ <agent> : question, <ce que tu demandes>
+
+Ce que chacun fait en ce moment n'a pas à s'écrire : le briefing le lit dans les
+todos.
+
+Un coéquipier qui tourne sous un autre outil (Antigravity) n'a pas ta messagerie :
+`harnais dis <agent> "<message>"` dépose le message, le harnais le lui remet. À
+réserver à ce que le carnet ne porte pas. Avant de changer de conversation ou
+d'outil, `harnais passation "<où tu en es>"`.
+
 Le harnais la range ici et la sert au briefing de l'agent visé jusqu'à ce qu'il
 l'acquitte. Le reste de ce dossier : ce que plusieurs agents lisent et écrivent ;
 le daté va dans `docs/`, les livrables dans `assets/`.

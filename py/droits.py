@@ -15,7 +15,8 @@ l'hôte l'aurait jugé :
   `Bash(…)`, `PowerShell(…)`   la commande, et chacun de ses morceaux (`&&`,
                                `;`, `|`, saut de ligne). Antigravity n'a qu'UN
                                outil de commande : les deux familles s'y
-                               appliquent. `*` vaut n'importe quoi ; `préfixe:*`
+                               appliquent (`PowerShell` SEUL, sans motif, ne vaut
+                               que sous Windows). `*` vaut n'importe quoi ; `préfixe:*`
                                est la forme ancienne du préfixe.
   `Edit(…)`                    tout outil qui écrit un fichier ; `Read(…)` les
                                lectures et la recherche. Le chemin se lit comme
@@ -254,8 +255,12 @@ def _touche(regle, outil, brut, ti, projet, cwd, maison):
     nom, motif = _decoupe(regle)
     if nom is None:
         return False
+    entier = motif is None or motif.strip() in ("", "*", "**")
     if nom in COMMANDE:
-        famille = outil == "Bash"
+        # `PowerShell` seul retire un OUTIL, pas la ligne de commande : hors de
+        # Windows celle d'Antigravity n'est pas PowerShell. Sans cela, ce refus
+        # courant coupait TOUTE commande à un agent (DA, 25/12/2026).
+        famille = outil == "Bash" and not (nom == "PowerShell" and entier and os.name != "nt")
     elif nom in ECRIT:
         famille = outil in ECRIT
     elif nom in LIT:
@@ -266,7 +271,7 @@ def _touche(regle, outil, brut, ti, projet, cwd, maison):
         famille = nom in (outil, brut)
     if not famille:
         return False
-    if motif is None or motif.strip() in ("", "*", "**"):
+    if entier:
         return True
     if nom in COMMANDE:
         cmd = ti.get("command")

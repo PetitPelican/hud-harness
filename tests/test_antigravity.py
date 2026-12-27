@@ -359,6 +359,20 @@ class ParLeLanceur(unittest.TestCase):
         o = self.lance("briefing", self.ici("PreInvocation", invocationNum=0))
         self.assertNotIn("CONSIGNES DE L'ATELIER", o.stdout.decode("utf-8"))
 
+    def test_la_memoire_automatique_est_servie(self):
+        def texte():
+            o = self.lance("briefing", self.ici("SessionStart"))
+            return json.loads(o.stdout.decode("utf-8"))["injectSteps"][0]["systemMessage"]["systemMessage"]
+        self.assertNotIn("MÉMOIRE AUTOMATIQUE", texte(), "TÉMOIN : sans mémoire, rien")
+        sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "py"))
+        import socle
+        d = os.path.join(self.h, ".claude", "projects",
+                         socle.cle_memoire(socle.dossier_de_la_memoire(self.p)), "memory")
+        os.makedirs(d)
+        with open(os.path.join(d, "MEMORY.md"), "w", encoding="utf-8") as h:
+            h.write("- [Canari](canari.md) — LEÇON-TÉMOIN-7\n")
+        self.assertIn("LEÇON-TÉMOIN-7", texte())
+
     def test_seul_le_premier_appel_du_modele_joue_une_garde(self):
         o = self.lance("briefing", self.ici("PreInvocation", invocationNum=3))
         self.assertEqual((o.returncode, o.stdout), (0, b""), o.stderr)

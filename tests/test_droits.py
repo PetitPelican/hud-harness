@@ -151,6 +151,15 @@ class Commandes(Base):
         self.refuse("Bash", command="Test-Connection poste-interdit")
         self.passe("Bash", command="git status")
 
+    @unittest.skipIf(os.name == "nt", "sous Windows la ligne de commande EST PowerShell")
+    def test_powershell_retire_seul_ne_coupe_pas_la_ligne_de_commande(self):
+        self.regle("PowerShell", "PowerShell(*)")
+        self.passe("Bash", command="echo bonjour")
+
+    def test_temoin_bash_retire_seul_coupe_toute_commande(self):
+        self.regle("Bash")
+        self.refuse("Bash", command="echo bonjour")
+
     def test_chaque_morceau_d_une_commande_composee_est_juge(self):
         self.regle("Bash(rm -rf *)")
         for c in ("echo a && rm -rf build", "echo a; rm -rf build", "echo a | rm -rf build",

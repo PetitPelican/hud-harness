@@ -121,6 +121,50 @@ class CarnetEnEquipe(unittest.TestCase):
         suivis = subprocess.run(["git", "ls-files"], cwd=x, capture_output=True, text=True).stdout
         self.assertNotIn("INDEX.md", suivis)
 
+    def test_une_tache_bloquee_ou_en_question_part_sans_etre_cochee(self):
+        """25/12/2026 : le carnet ne savait dire que « fini » ; un blocage partait en message."""
+        x = self.equipe("delta", False)
+        po, ops = os.path.join(x, "agents", "PO"), os.path.join(x, "agents", "OPS")
+        self.todo(x, "PO", ANCIENNE)
+        self.assertEqual(self.fin_de_tour(po)[0], 0)          # première rencontre
+        bloque = "- [>] écran des clubs\n      ↗ OPS : bloqué, il me manque la vue des clubs\n"
+        question = "- [ ] export\n      ↗ OPS : question : quel format attends-tu\n"
+        muette = "- [>] question ouverte, bloqué peut-être\n      ↗ OPS : rien à signaler sur les questions du débrief\n"
+        self.todo(x, "PO", ANCIENNE + bloque + question + muette)
+        code, _, err = self.fin_de_tour(po)
+        self.assertEqual(code, 0, err)
+        versé = self.carnets(x, "PO")
+        self.assertIn("· PO · bloqué ·", versé)
+        self.assertIn("· PO · question ·", versé)
+        self.assertNotIn("rien à signaler", versé, "TÉMOIN : tâche ouverte sans le mot")
+        # La tâche avance : la même demande ne se réécrit pas.
+        self.todo(x, "PO", ANCIENNE + bloque + "      relevé du jour : toujours là\n" + question)
+        self.assertEqual(self.fin_de_tour(po)[0], 0)
+        self.assertEqual(self.carnets(x, "PO").count("la vue des clubs"), 1)
+        code, sortie, err = self.hook("briefing", ops, {"session_id": "b", "hook_event_name": "SessionStart",
+                                                        "source": "startup"})
+        self.assertEqual(code, 0, err)
+        self.assertIn("il me manque la vue des clubs", sortie)
+
+    def test_le_briefing_dit_qui_fait_quoi_depuis_les_todos(self):
+        x = self.equipe("epsilon", False)
+        po, ops = os.path.join(x, "agents", "PO"), os.path.join(x, "agents", "OPS")
+        self.todo(x, "OPS", "## Parcours — bascule\n\n- [x] sauvegarde\n- [>] **migration des clubs** — sortie : verte\n")
+        self.todo(x, "PO", "- [>] écran des clubs\n")
+        ouvre = {"session_id": "b", "hook_event_name": "SessionStart", "source": "startup"}
+        code, sortie, err = self.hook("briefing", po, ouvre)
+        self.assertEqual(code, 0, err)
+        self.assertIn("OPS : migration des clubs", sortie)
+        self.assertNotIn("PO : écran des clubs", sortie, "je ne me relis pas")
+        self.assertIn("PO : écran des clubs", self.hook("briefing", ops, ouvre)[1])
+        self.todo(x, "OPS", "- [x] tout est fini\n")
+        self.assertNotIn("OPS :", self.hook("briefing", po, ouvre)[1], "TÉMOIN : rien en cours, rien dit")
+        # Une todo abandonnée depuis des semaines ne dit plus qui fait quoi.
+        self.todo(x, "OPS", "- [>] vieux chantier\n")
+        vieux = os.path.join(x, "agents", "OPS", "todo.md")
+        os.utime(vieux, (0, 0))
+        self.assertNotIn("vieux chantier", self.hook("briefing", po, ouvre)[1])
+
     def ancien_temoin(self, agent, blocs):
         """Le témoin d'avant, au seul nom de l'agent — partagé par tous les
         projets du poste qui ont un agent de ce nom."""

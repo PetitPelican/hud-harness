@@ -77,9 +77,11 @@ def registre(c):
 def est_humaine(prompt):
     if not isinstance(prompt, str) or not prompt.strip():
         return False
+    import blocage
     import contournement
     t = prompt.strip()
-    if any(h in t for h in contournement._HORS):
+    # L'avis de blocage est tapé dans le panneau : il a l'origine « human » sans l'être.
+    if blocage.SIGNATURE in t or any(h in t for h in contournement._HORS):
         return False
     if t.startswith("/") and not re.search(r"\s", t):
         return False
@@ -98,7 +100,7 @@ def lis(c):
             v = json.loads(l)
         except ValueError:
             continue
-        if isinstance(v, dict) and isinstance(v.get("texte"), str):
+        if isinstance(v, dict) and isinstance(v.get("texte"), str) and est_humaine(v["texte"]):
             rendu.append(v)
     return rendu
 

@@ -25,7 +25,10 @@ servait la 0.19.27 pendant que le parc passait en 0.20.9. Jamais quand des
 dossiers sont nommés.
 
 À faire agents arrêtés : un agent prend la version à son message suivant.
-`HARNAIS_INSCRIPTIONS` impose le registre (essais).
+Antigravity suit aussi : là où le paquet y est posé, sa copie est reposée à la
+version la plus récente (25/12/2026 — sans cela elle restait à sa première pose).
+
+`HARNAIS_INSCRIPTIONS` impose le registre, `HARNAIS_AGY` la commande `agy` (essais).
 """
 import datetime
 import json
@@ -110,6 +113,32 @@ def plan(entrees, cibles=None, depot_de=depot):
     return a_faire, dits
 
 
+def sous_antigravity(entrees):
+    """(version posée chez Antigravity, version voulue, son code) s'il est en retard,
+    ou None. Seulement là où le paquet y a déjà été posé : on ne l'installe pas."""
+    try:
+        with open(os.path.join(socle.maison(), ".gemini", "config", "plugins", "harnais",
+                               ".antigravity-plugin", "plugin.json"), encoding="utf-8") as h:
+            posee = str(json.load(h)["version"])
+        modele = max((e for e in entrees if isinstance(e, dict) and e.get("installPath")),
+                     key=lambda e: _cle(e.get("version")))
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    if _cle(posee) >= _cle(modele.get("version")) or not os.path.isdir(modele["installPath"]):
+        return None
+    return posee, str(modele["version"]), modele["installPath"]
+
+
+def pose_antigravity(code):
+    agy = os.environ.get("HARNAIS_AGY") or shutil.which("agy") \
+        or os.path.join(socle.maison(), ".local", "bin", "agy")
+    try:
+        return subprocess.run([agy, "plugin", "install", code], stdin=subprocess.DEVNULL,
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
 def main(args):
     go = "--go" in args
     cibles = [os.path.abspath(a) for a in args if a != "--go"] or None
@@ -122,12 +151,21 @@ def main(args):
         print("aligne : registre illisible ou sans %s (%s) — rien à faire" % (PAQUET, f))
         return 1
     a_faire, dits = plan(entrees, cibles)
+    agy = None if cibles else sous_antigravity(entrees)
+    if agy:
+        print("%-60s %s -> %s" % ("(Antigravity : toutes les sessions agy)", agy[0], agy[1]))
     for e, m in a_faire:
         print("%-60s %s -> %s" % (e.get("projectPath") or "(portée user : tout dossier non inscrit)",
                                   e.get("version"), m.get("version")))
     for d in dits:
         print("⚠ " + d)
-    if not a_faire:
+    if agy and go:
+        if not pose_antigravity(agy[2]):
+            dits.append("Antigravity : la %s n'a pas pu être posée (`agy plugin install %s`)" % (agy[1], agy[2]))
+            print("⚠ " + dits[-1])
+        if not a_faire:
+            return 0 if not dits else 1
+    if not a_faire and not agy:
         print("rien à aligner")
         return 0 if not dits else 1
     if not go:

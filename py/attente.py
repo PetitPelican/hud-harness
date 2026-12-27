@@ -949,7 +949,7 @@ def libelle_carnet(bloc):
     illisible ne se lit pas : c'est le seul défaut qui annule tout le
     dispositif, puisque personne ne vient signaler qu'il ne lit plus."""
     ls = lignes(bloc)
-    tete = _re(r"^\s*[-*]\s*\[(x|X)\]\s+").sub("", ls[0], count=1).strip()
+    tete = _re(r"^\s*[-*]\s*\[[ xX>~]\]\s+").sub("", ls[0], count=1).strip()
     morceaux = [tete]
     # Un agent BARRE le libellé quand il coche, et la barre se ferme parfois
     # sur la ligne suivante : on continue jusqu'à sa fermeture, jamais au-delà.
@@ -1019,7 +1019,8 @@ def carnet_tour(agent, todo, esp, cle=None):
     texte = lis(todo)
     cochee = _re(r"^\s*[-*]\s*\[(x|X)\]")
     au = audience_re()
-    cochees = [b for b in blocs_lignes(texte) if cochee.search(b) and au.search(b)]
+    blocs = blocs_lignes(texte)
+    cochees = [b for b in blocs if cochee.search(b) and au.search(b)]
     vus = os.path.join(etat_dir(), (cle or slug(agent)) + ".carnet")
     premiere = not os.path.exists(vus)
     if premiere and cle and cle != slug(agent):
@@ -1045,10 +1046,31 @@ def carnet_tour(agent, todo, esp, cle=None):
     # PREMIÈRE RENCONTRE : on enregistre sans écrire. Un agent qui porte 144
     # cases déjà cochées noierait le carnet à sa naissance et ferait bouger la
     # confiance de rien. Le passif est amnistié.
+    # SANS TÂCHE FINIE (25/12/2026) : « ↗ qui : bloqué … » ou « question … » sous une
+    # tâche ouverte part aussi, sinon un blocage ne peut que partir en message.
+    # La clé est la demande, pas le bloc : une tâche qui avance ne la réécrit pas.
+    ouverte = _re(r"^\s*[-*]\s*\[( |>|~)\]")
+    arrets = []
+    for b in blocs:
+        if not ouverte.search(b):
+            continue
+        for issue, mot in (("bloqué", r"bloquée?"), ("question", r"question")):
+            pour = [(c.group(1).strip(), c.group(2).strip()) for c in au.finditer(b)
+                    if _re(r"^%s(?![\w-])" % mot, "i").search(c.group(2).strip())]
+            if not pour:
+                continue
+            h = "o:" + sha16(issue + repr(pour))
+            empreintes.append(h)
+            if h not in deja:
+                arrets.append((b, issue, pour))
     if premiere:
-        ecrit(vus, "\n".join(sorted(empreintes)))
+        ecrit(vus, "\n".join(sorted(set(empreintes))))
         return [], None
     ecrites, derniere = [], None
+    for b, issue, pour in arrets:
+        ident = carnet.ecrire(esp, agent, libelle_carnet(b), issue, "observé", pour)
+        if ident is not None:
+            ecrites.append(ident)
     for _, b in neuves:
         titre = libelle_carnet(b)
         issue, niveau = issue_et_niveau(b)
@@ -1060,7 +1082,7 @@ def carnet_tour(agent, todo, esp, cle=None):
         if ident is not None:
             ecrites.append(ident)
             derniere = issue
-    if neuves:
+    if neuves or arrets:
         ecrit(vus, "\n".join(sorted(set(empreintes + deja))))
     return ecrites, derniere
 
@@ -1504,23 +1526,44 @@ def annonces_sans_question(message):
 VOIE_CLAIR = _re(r"^[ \t>*-]*(?:\*\*)?[1-4](?:\*\*)?\s*(?:[.)—:-]|→)")
 VOIES_EN_LIGNE = _re(r"\?[^?\n]*?\b1\b[^/\n]{1,60}/\s*\*{0,2}2\b")
 TETE_DE_REPONSE = _re(r"(?i)^[\W_]*(?:ta|votre|ton|tes|vos)\s+(?:r[ée]ponses?|choix|d[ée]cisions?)[\W_]*$")
+# Questions directes oui/non et offres d'action en texte libre (26/12/2026 : décision
+# de l'humain après les captures PO et OPS sous Antigravity, où la notice système de
+# `ask_question` poussait Gemini à poser les oui/non en clair).
+QUESTION_DIRECTE = _re(
+    r"\b(?:tu\s+veux|veux-tu|souhaites-tu|tu\s+souhaites|tu\s+pr[ée]f[èe]res|pr[ée]f[èe]res-tu|"
+    r"est-ce\s+que\s+(?:tu\s+veux|je\s+(?:lance|fais|continue|passe|publie|envoie|corrige|mets|pose|"
+    r"cr[ée]e|supprime|red[ée]marre|transmets|pr[ée]pare)))\b[^?\n]*\?"
+    r"|(?:^|[.!:—–-]\s+)(?:\*{0,2})(?:je\s+(?:lance|fais|continue|passe|publie|envoie|corrige|"
+    r"mets|pose|cr[ée]e|supprime|red[ée]marre|transmets|pr[ée]pare)|on\s+(?:lance|fait|continue|"
+    r"passe|publie|envoie|corrige|met|pose))\b[^?\n]{1,120}\?"
+    r"|\b(?:si\s+tu\s+(?:veux|le\s+souhaites|pr[ée]f[èe]res)\s*,?\s*je\s+peux|"
+    r"dis-moi\s+si\s+tu\s+(?:veux|pr[ée]f[èe]res|souhaites))\b", "i")
 
 
 def questions_en_clair(message):
-    """Les questions que le message pose en clair, voies numérotées comprises,
-    quand le tour ne les a pas posées aux boutons. La tête d'une liste de voies
-    doit porter la question (« ? », une annonce, « Ta réponse : ») : une liste
-    d'étapes n'en est pas une."""
+    """Les questions que le message pose en clair (listes de voies, oui/non directes ou
+    offres d'action conditionnelles) quand le tour ne les a pas posées aux boutons."""
     message = message or ""
     if BOUTONS in message:
         return []
     ls = lignes(message)
     out = []
+    dans_code = False
     for i, l in enumerate(ls):
-        if VOIES_EN_LIGNE.search(l):
-            out.append(l.strip()[:90])
+        s = l.strip()
+        if s.startswith("```"):
+            dans_code = not dans_code
             continue
-        if not l.strip() or VOIE_CLAIR.search(l):
+        if dans_code or s.startswith(">"):
+            continue
+        if VOIES_EN_LIGNE.search(l):
+            out.append(s[:90])
+            continue
+        m_dir = QUESTION_DIRECTE.search(l)
+        if m_dir:
+            out.append(m_dir.group(0).strip()[:90])
+            continue
+        if not s or VOIE_CLAIR.search(l):
             continue
         suite = [x for x in ls[i + 1:i + 9] if x.strip()]
         voies = 0
@@ -1530,7 +1573,7 @@ def questions_en_clair(message):
             voies += 1
         if voies < 2:
             continue
-        tete = l.strip()
+        tete = s
         if "?" in tete or ANNONCE.search(tete) or TETE_DE_REPONSE.search(tete):
             out.append(tete[:90])
     return out
@@ -1561,8 +1604,10 @@ def guichet_de(data):
 
 def point_d_entree(data):
     """Comment la session a été lancée, lu dans son journal : `cli` (quelqu'un
-    devant, ou branché à distance), `sdk-cli` (relancée sans personne). Le
-    dernier relevé fait foi. Illisible → None, et la garde laisse passer."""
+    devant, ou branché à distance), `antigravity` (session Antigravity, qui a
+    `ask_question`), `sdk-cli` (relancée sans personne). Illisible → None."""
+    if isinstance(data, dict) and data.get("hote") == "antigravity":
+        return "antigravity"
     chemin = data.get("transcript_path")
     if not isinstance(chemin, str) or not chemin:
         return None
@@ -1642,6 +1687,8 @@ def dernier_message(data):
     if isinstance(m, str):
         if not (morceaux and morceaux[-1] == m):
             morceaux.append(m)
+    if data.get("boutons_poses"):
+        morceaux.insert(0, BOUTONS)
     return "\n".join(morceaux)
 
 
@@ -2118,6 +2165,27 @@ def main(entree):
                     titre=_c, ou=_ou,
                     taille=_etat.MSG_B22_TAILLE.format(n=_n, max=_etat.ETAT_MAX)
                     if _n > _etat.ETAT_MAX else ""), "B22-etat-a-la-cloture", str(_n))
+
+    # --- B24 — CE QUI ATTEND DANS LA FILE HUD. Voir `file_hud.py`.
+    import file_hud as _file
+    _f = _file.garde(session, data.get("transcript_path"), ed)
+    if _f:
+        sortie(2, _f, "B24-file-hud", "1")
+
+    # --- B25 — UN MESSAGE D'UN COÉQUIPIER ARRIVÉ PENDANT LE TOUR. Voir `boite.py`.
+    import boite as _boite
+    _m = _boite.releve(memoire.depart_defaut())
+    if _m:
+        sortie(2, "attente : " + _m, "B25-boite", "1")
+
+    # --- 1 undecies. B23 — UNE CONVERSATION NEUVE PAR CHANTIER, SUR UN CLIC ---
+    # L'humain, 24/12/2026. Après les gardes d'état : on ne repart de zéro qu'avec
+    # la todo et l'état écrits. Voir `neuf.py` ; dormante hors des pilotes.
+    import neuf as _neuf
+    _n = _neuf.garde(memoire.depart_defaut(), lis(todo), session,
+                     data.get("transcript_path"), ed)
+    if _n:
+        sortie(2, _n, "B23-neuf", "1")
 
     # --- 2. composer ce qui attend le commanditaire ----------------------------------
     # Mesuré : trop pour être payé à chaque tour, d'où la garde sur la date du
@@ -2851,7 +2919,7 @@ MSG_B18_GUICHET = (
 MSG_B19 = (
     "attente : tu poses une question au commanditaire en clair, alors que les boutons de l'app sont là : « {} ».\n"
     "\n"
-    "Il a décidé que ses questions se posent AUX BOUTONS (05/11/2026). Pose-la avec l'outil AskUserQuestion : quatre questions au plus par appel, deux à quatre voies chacune, chaque voie disant ce qu'elle déclenche, et `Motif → …` (irréversible, production, argent, données, hors du poste, cap, périmètre) dans le texte de chaque question — sans motif, elle ne part pas : décide seul. Puis attends sa réponse. Ne la recopie pas en texte.\n"
+    "Il a décidé que ses questions se posent AUX BOUTONS (05/11/2026, y compris un simple oui/non sous Antigravity, 26/12/2026). Pose-la avec l'outil AskUserQuestion / ask_question : quatre questions au plus par appel, deux à quatre voies chacune, chaque voie disant ce qu'elle déclenche, et `Motif → …` (irréversible, production, argent, données, hors du poste, cap, périmètre) dans le texte de chaque question — sans motif, elle ne part pas : décide seul. Puis attends sa réponse. Ne la recopie pas en texte.\n"
     "\n"
     "Si ce n'est pas une question qui l'attend (une liste d'étapes, une question déjà tranchée que tu rappelles), reformule pour qu'elle ne se lise plus comme une question à voies.\n"
     "\n"

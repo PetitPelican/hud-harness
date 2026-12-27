@@ -16,7 +16,7 @@ de mise à jour. Pour comprendre ce qu'il fait et pourquoi, lire
 
 | | |
 |---|---|
-| `hooks/hooks.json` | les dix-sept déclencheurs — briefing d'entrée (deux), garde de commit, garde de la Production, verrou des consignes, garde du coffre et son témoin, garde des sous-agents, garde de l'ouverture de session, garde des questions, garde des envois, journal, compteur d'usage de la mémoire (deux), la note d'un refus du mode auto, la fin de tour qui porte les vingt gardes, et celle des tâches Notion (éteinte sauf réglage). Chacun lance le lanceur, rien d'autre |
+| `hooks/hooks.json` | les dix-sept déclencheurs — briefing d'entrée (deux), garde de commit, garde de la Production, verrou des consignes, garde du coffre et son témoin, garde des sous-agents, garde de l'ouverture de session, garde des questions, garde des envois, journal, compteur d'usage de la mémoire (deux), la note d'un refus du mode auto, la fin de tour qui porte les vingt-trois gardes, et celle des tâches Notion (éteinte sauf réglage). Chacun lance le lanceur, rien d'autre |
 | `bin/harnais` | le lanceur, un script `sh` : il cherche un vrai Python, lance `py/main.py`, et **dit** quand il n'en trouve pas |
 | `py/` | le programme : du Python (3.9 au moins), bibliothèque standard seule, rien à compiler ni à installer d'autre que Python lui-même |
 | `skills/` | les compétences : `agentic-adopte`, `agentic-agents`, `agentic-team`, `agentic-clean`, `agentic-init`, `project-init`, `publish-docs`, `caveman`, `powerbi-pilote`, `parcours`, `flux-donnees`, `fonctionnalite`, `contre-expertise` |
@@ -234,6 +234,9 @@ automatique et ne cite ni la commande, ni la question : il arrive au guichet
 comme tapé par l'humain, et le texte d'un autre agent n'a pas à prendre cette
 voix (0.20.11). Rien sans la variable ; rien pour la fin de tour ordinaire ;
 une fois par fenêtre ; jamais de réveil : un guichet qui dort ne reçoit rien.
+Depuis la 1.0.3, rien non plus quand la conversation bloquée est reliée à l'app
+(l'humain y voit déjà la fenêtre), et l'avis ne compte plus comme une demande de
+l'humain.
 
 ## Ce qu'un agent refait d'une session à l'autre (0.20.6)
 
@@ -489,8 +492,49 @@ casse un usage existant monte le premier chiffre.
   ```bash
   claude plugin marketplace remove atelier
   claude plugin marketplace add PetitPelican/hud-harness
-  claude plugin update harnais@atelier
+  claude plugin install harnais@atelier
   ```
+
+  Retirer le marché désinstalle aussi le paquet : c'est `install` qui le repose,
+  `update` ne trouverait plus rien à mettre à jour (corrigé en 1.1.0).
+
+## Ce qu'une sauvegarde emporterait (1.1.0)
+
+    harnais sauvegarde inventaire [--racine DOSSIER] [--json]
+
+Premier pas d'une sauvegarde de l'atelier : la liste, agent par agent, de ce
+qu'elle emporterait. Strictement à blanc : rien n'est écrit, rien ne part.
+
+- **Ce qui est pris**, sur liste blanche : la forme et la mémoire de chaque agent
+  (`CLAUDE.md`, `AGENTS.md`, `.claude/settings.json`, ses agents, savoir-faire,
+  commandes, crochets et règles, `brain/`, `fact/`, `mind/`, `docs/decisions.md`),
+  de chaque équipe, et du compte (`~/.claude/CLAUDE.md`, ses réglages, ses
+  savoir-faire, la mémoire automatique de chaque projet).
+- **Ce qui reste sur le poste, raison dite** : un fichier de secrets, un fichier qui
+  porte une clé aux formes que le coffre connaît, plus de 1 Mo, binaire, un lien
+  vers un autre dossier (noté une fois, jamais suivi), les réglages locaux.
+- **Jamais emportés** : les transcriptions des conversations, le code (il a son
+  dépôt), les caches.
+
+HUD en fait un onglet « Sauvegarde ». La copie vers un dépôt privé viendra
+ensuite, agent par agent, sur le choix de l'humain.
+
+## Pas de bricolage iOS (1.0.14)
+
+La garde des contournements connaît Swift : un essai XCTest affaibli
+(`XCTAssertTrue(true)`, `XCTSkip`, une assertion retirée) est refusé comme ses
+voisins JavaScript ou Python. Dans un fichier `.swift` qui n'est pas un essai, elle
+refuse aussi quatre bricolages qui cassent l'interface en silence : un glissement
+concurrent (`simultaneousGesture(DragGesture…)`), la fermeture du clavier par
+`sendAction(resignFirstResponder)`, la lecture de `keyWindow.safeAreaInsets`, un
+`.scrollDisabled(<variable>)`. Le repli natif de SwiftUI est la voie dite.
+
+## Les oui/non se posent aussi aux boutons (1.0.15)
+
+La garde des questions en clair (B19) voit aussi une question directe (« tu veux
+que je publie ? », « je lance la suite ? », « si tu veux, je peux… ») posée sans
+les boutons. Sous Antigravity, la règle des boutons est servie à chaque début de
+session.
 
 ## Écrire, pas parler (0.21.3)
 
@@ -646,6 +690,11 @@ déclarées dans les réglages Claude (machine, projet, local) sont transmises a
 gardes rejouées. Le verrou des consignes protège aussi `GEMINI.md`, `AGENTS.md`,
 `CLAUDE.local.md` et les dossiers `rules/` contre les agents non gardiens.
 
+La mémoire automatique de Claude Code (l'index, et son dossier) est servie au
+début de session (1.0.7), et `harnais aligne --go` repose la copie d'Antigravity
+à chaque publication là où le paquet y est déjà posé. Les savoir-faire se lisent
+dans `.agents/skills/`, pas dans `.claude/skills/` (mesuré le 25/12/2026).
+
 Sans équivalent, donc pas câblé : le refus de permission, les pages publiées et
 l'ouverture de sessions. La règle « sous-agents au modèle du forfait » se tait
 (elle nomme des modèles Claude). Rien à dire s'écrit par rien : un `{}` avant un
@@ -712,6 +761,46 @@ racine) est tiré de `hooks/hooks.json` par `harnais antigravity-manifeste
 --go` ; un essai refuse un paquet où les deux ne disent pas la même chose.
 Sous Windows les crochets partent par `sh` : Git pour Windows doit être dans
 le chemin, comme pour Claude Code.
+
+## Écrire à un coéquipier sous un autre outil
+
+(1.0.13) Un destinataire Antigravity au repos est réveillé par la voie que HUD
+y réserve (`~/.agent-cockpit/reveil.sock`) : il ne reçoit qu'un dossier et un
+numéro. Sans HUD, le message attend son prochain tour.
+
+    harnais dis <agent> "<message>"
+
+Depuis le dossier d'un agent d'équipe (1.0.8). Le message attend hors du dépôt
+(`~/.claude/harnais-boite/`) et le paquet le remet au destinataire à son prochain
+message ou à la fin de son tour, sous Claude Code comme sous Antigravity. Un
+destinataire Claude au repos est en plus réveillé par une ligne postée dans sa
+boîte de session ; la forme de cette ligne n'est pas documentée, essayée sur
+Claude Code 2.1.358 : si elle casse, le message attend le tour suivant.
+
+## Les savoir-faire sous Antigravity
+
+(1.0.11) Antigravity ne suit ni lien ni dossier hors du projet. Quand il est
+installé, chaque début de session (Claude Code compris) recopie les savoir-faire
+du poste dans `~/.gemini/config/skills` et ceux d'un dossier inscrit dans son
+`.agents/skills`, hors de git. Une copie porte une marque et suit sa source ; ce
+qui n'en porte pas n'est jamais touché. `harnais savoirs <dossier>` le fait à la
+demande.
+
+## Les gardes d'un projet sous Antigravity
+
+(1.0.10) Antigravity ne lit pas `.claude/settings.json`. Le paquet joue les
+gardes que le projet y déclare, avant un outil et à la fin d'un tour. Une garde
+d'avant-outil en panne refuse. Seuls les dossiers inscrits au paquet sont joués :
+un dépôt inconnu ne fait rien exécuter.
+
+## Changer de conversation sans repartir de zéro
+
+    harnais passation "où j'en suis, ce qui reste, ce qui attend l'humain"
+
+(1.0.9) L'agent l'écrit avant de repartir neuf ou de changer d'outil ; sa
+conversation suivante le reçoit à son ouverture, une fois, sous Claude Code
+comme sous Antigravity. Pas à la reprise ni après un compactage : là, rien n'est
+perdu. La garde « repartir neuf » le demande d'elle-même.
 
 ## Savoir ce qui tourne vraiment
 

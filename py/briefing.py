@@ -866,6 +866,59 @@ def equipe(r, projet, session):
     esp = carnet.espace(r, False)
     if esp is None:
         return []
+    return _annonces(r, esp, session) + qui_fait_quoi(r)
+
+
+EN_COURS_AGE = 7 * 86400          # au-delà, une todo ne dit plus qui fait quoi
+
+
+def _etape_de(texte):
+    """Ce qu'un agent fait en ce moment, lu dans sa todo, ou ""."""
+    p = etapes_todo(texte)
+    i = en_cours(p[1]) if p else None
+    quoi = p[1][i]["libelle"] if i is not None else ""
+    if not quoi:
+        m = re.search(r"(?m)^\s*[-*]\s*\[[>~]\]\s+(.+)$", texte)
+        quoi = m.group(1) if m else ""
+    quoi = re.sub(r"(?<!\S)[!@]\S+|\*\*|~~", "", quoi)
+    quoi = " ".join(quoi.split()).strip(" —-–:·")
+    return quoi if len(quoi) <= 90 else quoi[:90].rstrip() + "…"
+
+
+def qui_fait_quoi(r):
+    """QUI FAIT QUOI (25/12/2026). Le carnet dit ce qui est fait ; ce qui est en
+    cours se lit dans la todo de chaque coéquipier, sans rien lui faire écrire ni
+    lui envoyer de message."""
+    m = memoire.resous(r)
+    if m.forme != memoire.Forme.Equipe or not m.nom_agent or not m.mind:
+        return []
+    moi = os.path.normpath(str(m.mind))
+    racine = os.path.dirname(moi)
+    lignes = []
+    try:
+        noms = sorted(os.listdir(racine))
+    except OSError:
+        return []
+    for nom in noms:
+        todo = os.path.join(racine, nom, "todo.md")
+        if nom == os.path.basename(moi):
+            continue
+        try:
+            if time.time() - os.path.getmtime(todo) > EN_COURS_AGE:
+                continue
+            with open(todo, encoding="utf-8") as h:
+                quoi = _etape_de(h.read())
+        except (OSError, ValueError):
+            continue
+        if quoi:
+            lignes.append("  %s : %s" % (nom, quoi))
+    if not lignes:
+        return []
+    return ["  En ce moment (lu dans leurs todos, inutile de le leur demander) :"] + lignes[:8]
+
+
+def _annonces(r, esp, session):
+    import carnet
     nom = _nom(r)
     lignes, servis = carnet.resume(esp, nom, 48, 8)
     lignes = list(lignes)
@@ -1502,6 +1555,14 @@ def _main(entree):
         versions.note(charge)
     # AVANT TOUT RETOUR ANTICIPÉ : le briefing se tait quand rien n'a changé,
     # mais un message de pair ou une demande `!cible` ne se taisent jamais.
+    # Antigravity relève les savoir-faire AVANT ce moment : on les tient donc aussi
+    # depuis Claude Code, pour qu'ils soient là le jour où l'agent change d'outil.
+    if evenement == "SessionStart" and os.path.isdir(os.path.join(socle.maison(), ".gemini", "config")):
+        try:
+            import savoirs
+            savoirs.tient(memoire.depart_defaut())
+        except Exception as e:      # noqa — le briefing part quand même
+            sys.stderr.write("harnais : savoir-faire non recopiés (%s)\n" % e)
     signaux = signaux_du_message(charge, evenement)
     r, projet = racines(charge)
     # LA MÉMOIRE PARTAGÉE (09/10/2026) — seulement là où le projet l'a
@@ -1583,6 +1644,21 @@ def _main(entree):
         etape = etape_a_redire(r)
         if etape is not None:
             signaux.append(etape)
+    if evenement in ("UserPromptSubmit", "SessionStart"):
+        import boite
+        courrier = boite.releve(memoire.depart_defaut())
+        if courrier is not None:
+            signaux.append(courrier)
+    if evenement == "SessionStart" and charge.get("source") not in ("compact", "resume"):
+        import boite
+        recap = boite.reprend(memoire.depart_defaut())
+        if recap is not None:
+            signaux.append(recap)
+    if evenement == "UserPromptSubmit":
+        import file_hud
+        attend = file_hud.ligne(charge.get("session_id"))
+        if attend is not None:
+            signaux.append(attend)
     if evenement == "UserPromptSubmit":
         depuis = 0.0
         try:

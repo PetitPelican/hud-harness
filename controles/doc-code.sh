@@ -142,7 +142,8 @@ done
 # 7. Les gardes de fin de tour. Le code les nomme `"B<n>-<quoi>"` ; une garde
 #    peut porter deux noms (B4-demande, B4-cible) : on compte les NUMÉROS.
 NOMBRES=(zero un deux trois quatre cinq six sept huit neuf dix onze douze treize \
-         quatorze quinze seize dix-sept dix-huit dix-neuf vingt)
+         quatorze quinze seize dix-sept dix-huit dix-neuf vingt vingt-et-une vingt-deux vingt-trois
+         vingt-quatre vingt-cinq)
 GARDES=$(cat "$DEPOT/py/attente.py" "$DEPOT/py/experts.py" | grep -oE '"B[0-9]+-' | tr -dc '0-9\n' | sort -un | tr '\n' ' ')
 NG=$(echo $GARDES | wc -w | tr -d ' ')
 gardes_mal_comptees() {  # fichier → chaque « N gardes » qui n'est pas NG

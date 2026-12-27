@@ -14,6 +14,7 @@ version installée.
 """
 import json
 import os
+import tempfile
 import time
 
 import socle
@@ -81,6 +82,18 @@ def derniere_installee():
     return max(vs, key=_cle_version) if vs else None
 
 
+def jetable(chemin):
+    """Un banc, un essai, le dossier d'un juge : pas un agent. Sauf quand la
+    maison elle-même est temporaire — c'est alors un banc qui se mesure."""
+    def sous(p, racines):
+        return any(p == r or p.startswith(r + os.sep) for r in racines)
+    temps = [os.path.realpath(t) for t in (tempfile.gettempdir(), "/tmp", "/private/var/folders")]
+    maison, p = os.path.realpath(socle.maison()), os.path.realpath(chemin)
+    if sous(maison, temps):
+        return False
+    return sous(p, temps + [os.path.join(maison, ".claude")])
+
+
 def releve():
     """La dernière trace de chaque dossier de lancement qui existe encore."""
     vus = {}
@@ -97,7 +110,8 @@ def releve():
                     x = json.load(h)
             except (OSError, ValueError):
                 continue
-            if not isinstance(x, dict) or not os.path.isdir(str(x.get("dossier") or "")):
+            if (not isinstance(x, dict) or not os.path.isdir(str(x.get("dossier") or ""))
+                    or jetable(x["dossier"])):
                 continue
             ancien = vus.get(x["dossier"])
             if ancien is None or str(x.get("demarre")) > str(ancien.get("demarre")):

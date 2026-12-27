@@ -350,7 +350,7 @@ def ecrire(esp, agent, texte, issue, niveau=None, pour=(), rejeu=None, vus=()):
         # la langue de la machine.
         bloc.append("# Carnet d'équipe — %s · %s %d" % (agent, _MOIS[quand.month - 1], quand.year))
         bloc.append("")
-        bloc.append("Écrit par le hook `attente` quand une tâche cochée porte `↗`.")
+        bloc.append("Écrit par le hook `attente` quand une tâche porte `↗` (cochée, ou bloquée, ou en question).")
         bloc.append("**En ajout seul** : on n'y réécrit rien, on n'y supprime rien.")
         bloc.append("")
     bloc.append("## %s %s · %s · %s · %s" % (quand.strftime("%Y-%m-%d"),

@@ -76,7 +76,7 @@ MARGE = 6           # ce qu'il faut garder pour démarrer, traduire et écrire l
 # l'irréversible — Production, envois vers la branche principale, consignes —
 # écrivent donc un refus quand elles ne peuvent pas juger. Les autres laissent
 # passer : une panne ne doit pas arrêter tout un agent pour une lecture.
-FERMEES = ("garde-commande", "consignes", "contournement", "production", "envoi")
+FERMEES = ("garde-commande", "consignes", "contournement", "production", "envoi", "crochets-projet")
 
 
 def panne(sous, detail):
@@ -235,7 +235,36 @@ def entree(d):
         dernier = dernier_message(d.get("transcriptPath"))
         if dernier:
             out["last_assistant_message"] = dernier
+        if boutons_dans_tour(d.get("transcriptPath")):
+            out["boutons_poses"] = True
     return out
+
+
+def boutons_dans_tour(chemin):
+    """True si le tour en cours (depuis le dernier USER_INPUT) a appelé `ask_question`."""
+    if not isinstance(chemin, str) or not chemin:
+        return False
+    try:
+        with open(chemin, "rb") as f:
+            taille = os.fstat(f.fileno()).st_size
+            f.seek(max(0, taille - 2000000))
+            brut = f.read().decode("utf-8", "replace")
+    except (OSError, ValueError):
+        return False
+    for l in reversed(brut.splitlines()):
+        try:
+            e = json.loads(l)
+        except (ValueError, RecursionError):
+            continue
+        if not isinstance(e, dict):
+            continue
+        if e.get("source") == "USER_EXPLICIT" and e.get("type") == "USER_INPUT":
+            return False
+        if e.get("source") == "MODEL" and e.get("type") == "PLANNER_RESPONSE":
+            for tc in e.get("tool_calls") or []:
+                if isinstance(tc, dict) and tc.get("name") == "ask_question":
+                    return True
+    return False
 
 
 def dernier_message(chemin):
@@ -474,11 +503,37 @@ def consignes(dossier, maison=None):
 
     import droits
     refus = droits.annonce(dossier, maison)
+    souvenirs = memoire(dossier, maison)
+    if souvenirs:
+        refus = souvenirs + ("\n\n" + refus if refus else "")
     if not blocs:
         return refus
     return ("CONSIGNES DE L'ATELIER — ces fichiers CLAUDE.md valent pour toi comme pour un agent "
             "Claude ; suis-les comme tes propres règles.\n\n" + "\n\n".join(blocs)
             + ("\n\n" + refus if refus else ""))
+
+
+MEMOIRE_LIGNES, MEMOIRE_MAX = 200, 25000   # la part que Claude Code charge d'office
+
+
+def memoire(dossier, maison):
+    """La mémoire automatique que Claude Code tient pour ce dossier : son index,
+    et où lire le reste. Antigravity ne la connaît pas."""
+    import socle
+    if not maison:
+        return ""
+    d = os.path.join(maison, ".claude", "projects",
+                     socle.cle_memoire(socle.dossier_de_la_memoire(dossier)), "memory")
+    try:
+        with open(os.path.join(d, "MEMORY.md"), encoding="utf-8") as h:
+            t = h.read(MEMOIRE_MAX).strip()
+    except (OSError, ValueError):
+        return ""
+    if not t:
+        return ""
+    return ("MÉMOIRE AUTOMATIQUE de cet agent (dossier %s, partagé avec Claude Code : lis la note "
+            "citée avant de t'y fier, écris-y tes leçons de la même façon).\n%s"
+            % (d, "\n".join(t.split("\n")[:MEMOIRE_LIGNES])))
 
 
 def joue(sous, texte):
@@ -530,6 +585,12 @@ def _joue(sous, d, moment):
         sorti, erreur, code = "", "harnais : la garde « %s » n'a pas pu partir (%s)." % (sous, e), 1
     if moment == "SessionStart" and sous == "briefing":
         plus = consignes(projet(d))
+        import boite
+        if boite.equipe(projet(d)) is not None:
+            plus = (plus + "\n\n" if plus else "") + (
+                "Pour écrire à un coéquipier, une seule voie, la ligne de commande : "
+                "`%s dis <agent> \"<message>\"`. L'envoi de HUD (cockpit, send_message) refuse "
+                "un agent ouvert dans un terminal : ne passe pas par lui." % boite._lanceur())
         if plus:
             _, _, ctx = _lit(sorti)
             sorti = (ctx + "\n\n" if ctx else "") + plus
@@ -571,7 +632,11 @@ NOM = "harnais"
 # Ce que seul cet hôte demande. Les droits refusés d'un projet : Claude Code les
 # applique lui-même, Antigravity ne les lit pas — la garde part avant tout outil.
 PROPRES = {"PreToolUse": [{"matcher": "*", "hooks": [
-    {"type": "command", "command": "sh ./bin/harnais droits", "timeout": 30}]}]}
+    {"type": "command", "command": "sh ./bin/harnais droits", "timeout": 30}]},
+    {"matcher": "*", "hooks": [
+        {"type": "command", "command": "sh ./bin/harnais crochets-projet", "timeout": 60}]}],
+    # Ni les gardes déclarées par le projet lui-même (`projet_crochets`).
+    "Stop": [{"type": "command", "command": "sh ./bin/harnais crochets-projet", "timeout": 60}]}
 
 
 def _sous(commande):

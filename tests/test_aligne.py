@@ -110,6 +110,42 @@ class Aligne(Atelier):
         self.assertGreater(aligne._cle("0.19.10"), aligne._cle("0.19.9"))
 
 
+class Antigravity(Atelier):
+    def pose(self, version):
+        d = os.path.join(self.t, ".gemini", "config", "plugins", "harnais", ".antigravity-plugin")
+        os.makedirs(d, exist_ok=True)
+        with open(os.path.join(d, "plugin.json"), "w", encoding="utf-8") as h:
+            json.dump({"version": version}, h)
+        self.appels = os.path.join(self.t, "appels")
+        if os.name == "nt":     # Windows ne lance pas un script sh : un .cmd fait le même témoin
+            agy = os.path.join(self.t, "agy.cmd")
+            with open(agy, "w", encoding="utf-8") as h:
+                h.write('@>>"%s" echo %%*\r\n' % self.appels)
+        else:
+            agy = os.path.join(self.t, "agy")
+            with open(agy, "w", encoding="utf-8") as h:
+                h.write('#!/bin/sh\necho "$@" >> "%s"\n' % self.appels)
+            os.chmod(agy, 0o755)
+        p = mock.patch.dict(os.environ, {"HOME": self.t, "USERPROFILE": self.t, "HARNAIS_AGY": agy})
+        p.start()
+        self.addCleanup(p.stop)
+
+    def test_la_copie_en_retard_est_reposee(self):
+        self.pose("0.1.0")
+        self.assertIn("Antigravity", self.lance()[1])
+        self.assertFalse(os.path.exists(self.appels), "TÉMOIN : à blanc, rien ne part")
+        self.assertEqual(self.lance("--go")[0], 0)
+        with open(self.appels, encoding="utf-8") as h:
+            self.assertEqual(h.read().strip(), "plugin install " + self.neuf)
+
+    def test_temoins_a_jour_ou_dossiers_nommes(self):
+        self.pose("0.2.0")
+        self.assertNotIn("Antigravity", self.lance("--go")[1])
+        self.pose("0.1.0")
+        self.lance(os.path.join(self.equipe, "agents", "PO"), "--go")
+        self.assertFalse(os.path.exists(self.appels))
+
+
 class Lanceur(Atelier):
     def test_par_le_lanceur(self):
         o = subprocess.run(["sh", LANCEUR, "aligne"], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
