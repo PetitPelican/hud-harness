@@ -387,6 +387,113 @@ class EquipeCodeDepotNu(Equipe):
         self.code = os.path.join(self.po, "code")
 
 
+class CodeImbrique(unittest.TestCase):
+    """Le code d'un agent vit dans un dépôt imbriqué de son projet à cerveau :
+    `git -C code commit` juge ce code contre l'état du projet, pas contre un
+    `.mind/state.md` qui n'existe pas dans `code/`."""
+
+    RACINE = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+    git, ecris = Faits.git, Faits.ecris
+
+    def setUp(self):
+        self.d = os.path.realpath(tempfile.mkdtemp(prefix="mind-guard-imbrique-"))
+        self.addCleanup(shutil.rmtree, self.d, True)
+        self.projet = os.path.join(self.d, "Projet")
+        self.code = os.path.join(self.projet, "code")
+        os.makedirs(os.path.join(self.projet, "brain", "fact"))
+        os.makedirs(os.path.join(self.projet, "brain", "mind"))
+        self.git(self.projet, "init", "-q", "-b", "main")
+        self.ecris(self.projet, ".gitignore", "code/\n")
+        self.ecris(self.projet, "brain/fact/base.md", "---\ncap: x\n---\n")
+        self.ecris(self.projet, "brain/mind/state.md",
+                   "---\nmaj: %s\nsante: vert\njalon: x\n---\n" % aujourd_hui())
+        self.git(self.projet, "add", "-A")
+        self.git(self.projet, "commit", "-qm", "init")
+        os.makedirs(self.code)
+        self.git(self.code, "init", "-q", "-b", "main")
+        self.ecris(self.code, "app.py", "print(0)\n")
+        self.git(self.code, "add", "app.py")
+        os.utime(os.path.join(self.code, "app.py"), (1500000000, 1500000000))
+
+    def juge(self, commande):
+        maison = tempfile.mkdtemp(prefix="mind-guard-maison-")
+        self.addCleanup(shutil.rmtree, maison, True)
+        env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": maison,
+               "CLAUDE_PLUGIN_DATA": os.path.join(maison, "donnees"), "LANG": "C.UTF-8",
+               "CLAUDE_PROJECT_DIR": self.projet}
+        env = dict(env_windows.essentiel(), **env)
+        entree = json.dumps({"tool_name": "Bash", "tool_input": {"command": commande}})
+        r = subprocess.run([sys.executable, os.path.join(self.RACINE, "py", "main.py"), "mind-guard"],
+                           cwd=self.projet, env=env, input=entree.encode("utf-8"),
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        self.assertEqual(r.returncode, 0, r.stderr.decode("utf-8", "replace"))
+        sortie = r.stdout.decode("utf-8", "replace").strip()
+        return json.loads(sortie)["hookSpecificOutput"]["permissionDecisionReason"] if sortie else None
+
+    def etat(self, maj, date):
+        with open(os.path.join(self.projet, "brain", "mind", "state.md"), "w",
+                  encoding="utf-8") as h:
+            h.write("---\nmaj: %s\nsante: vert\njalon: x\n---\n" % maj)
+        os.utime(os.path.join(self.projet, "brain", "mind", "state.md"), (date, date))
+
+    def test_etat_ancien_refuse_et_nomme_l_etat_du_projet(self):
+        self.etat(aujourd_hui(), 1000000000)
+        for cmd in ("git -C code commit -m x", "cd code && git commit -m x"):
+            m = self.juge(cmd)
+            self.assertIsNotNone(m, cmd)
+            self.assertIn("du code projet est indexé", m)
+            self.assertIn("Mets `brain/mind/state.md` à jour", m)
+            self.assertNotIn(".mind/state.md", m)
+            self.assertNotIn("git add brain", m)
+
+    def test_etat_recent_laisse_passer(self):
+        self.etat(aujourd_hui(), 2000000000)
+        for cmd in ("git -C code commit -m x", "cd code && git commit -m x"):
+            self.assertIsNone(self.juge(cmd), cmd)
+
+    def test_etat_recent_mais_maj_perime_est_refuse(self):
+        self.etat("2020-01-01", 2000000000)
+        for cmd in ("git -C code commit -m x", "cd code && git commit -m x"):
+            m = self.juge(cmd)
+            self.assertIsNotNone(m, cmd)
+            self.assertIn("brain/mind/state.md", m)
+            self.assertIn("rien à `git add` ici", m)
+
+    def test_temoin_etat_propre_dans_code(self):
+        self.etat(aujourd_hui(), 2000000000)
+        os.makedirs(os.path.join(self.code, ".mind"))
+        self.ecris(self.code, ".mind/state.md",
+                   "---\nmaj: %s\nsante: vert\njalon: x\n---\n" % aujourd_hui())
+        m = self.juge("git -C code commit -m x")
+        self.assertIsNotNone(m)
+        self.assertIn("sans mise à jour de `.mind/state.md`", m)
+
+    def test_temoin_depot_voisin_hors_du_projet(self):
+        self.etat(aujourd_hui(), 2000000000)
+        voisin = os.path.join(self.d, "voisin")
+        os.makedirs(voisin)
+        self.git(voisin, "init", "-q", "-b", "main")
+        self.ecris(voisin, "app.py", "print(0)\n")
+        self.git(voisin, "add", "app.py")
+        m = self.juge("git -C ../voisin commit -m x")
+        self.assertIsNotNone(m)
+        self.assertIn("sans mise à jour de `.mind/state.md`", m)
+
+    def test_temoin_commit_du_projet_lui_meme(self):
+        self.etat(aujourd_hui(), 2000000000)
+        self.ecris(self.projet, "main.py", "print(0)\n")
+        self.git(self.projet, "add", "main.py")
+        m = self.juge("git commit -m x")
+        self.assertIsNotNone(m)
+        self.assertIn("sans mise à jour de `brain/mind/state.md`", m)
+
+    def test_temoin_commit_dans_brain(self):
+        self.etat("2020-01-01", 2000000000)
+        self.git(os.path.join(self.projet, "brain"), "init", "-q", "-b", "main")
+        self.git(os.path.join(self.projet, "brain"), "add", "-A")
+        self.assertIsNone(self.juge("git -C brain commit -m x"))
+
+
 def _fausse(prefixe, n=40):
     # Fabriquée à l'exécution, comme dans `test_coffre.py` : ce fichier ne porte
     # aucune clé que le témoin du coffre verrait.

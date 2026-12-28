@@ -67,6 +67,12 @@ PAIRES = [
     ("security find-generic-password -s x -g", "security find-generic-password -s x -g 2>/dev/null"),
     ("stripe config --list", "stripe config --list | grep -c _key"),
     ("vercel env pull /dev/stdout", "vercel env pull .env.local"),
+    # OpenCode (1.3.0) : sa base garde les identifiants du compte, `auth export` les imprime
+    ("opencode auth export", "opencode auth list"),
+    ("opencode auth export > /tmp/comptes.json", "opencode models"),
+    ("X=$(opencode auth export)", "opencode debug paths"),
+    ("cat ~/.local/share/opencode/opencode.db", "ls ~/.local/share/opencode"),
+    ("sqlite3 ~/.local/share/opencode/opencode.db .dump", "sqlite3 donnees/app.db .tables"),
 ]
 
 # Ce qui ne doit jamais être refusé : le garde qui refuse tout rendrait le même verdict.
@@ -117,6 +123,9 @@ class Avant(unittest.TestCase):
         self.assertIsNotNone(lire(os.path.expanduser("~/.secrets/coffre-lecture")))
         self.assertIsNone(lire("/p/.env.example"))
         self.assertIsNone(lire("/p/README.md"))
+        self.assertIsNotNone(lire(os.path.expanduser("~/.local/share/opencode/opencode.db")))
+        self.assertIsNotNone(lire(os.path.expanduser("~/.local/share/opencode/opencode.db-wal")))
+        self.assertIsNone(lire(os.path.expanduser("~/.local/share/opencode/log/x.log")))
 
     def test_chercher_dans_un_fichier_de_secrets(self):
         g = lambda **ti: coffre.juge({"tool_name": "Grep", "tool_input": ti})
@@ -125,6 +134,28 @@ class Avant(unittest.TestCase):
         self.assertIsNone(g(pattern="KEY", path=".env.local", output_mode="count"))
         self.assertIsNone(g(pattern="KEY", path=".env.local"))
         self.assertIsNone(g(pattern="KEY", glob="*.ts", output_mode="content"))
+
+
+class OpenCode(unittest.TestCase):
+    """Les identifiants du compte OpenCode, par le vrai crochet (1.3.0) : le préfiltre
+    du coffre ne doit pas les laisser passer avant le jugement, ni un nom en `.exe`."""
+
+    def test_par_la_garde_des_commandes(self):
+        import garde_commande
+        refus = [("Bash", "opencode auth export"),
+                 ("Bash", "cat ~/.local/share/opencode/opencode.db"),
+                 ("Bash", "opencode.cmd auth export"),
+                 ("Bash", "/c/x/opencode.exe auth export | head -1"),
+                 ("PowerShell", "opencode auth export"),
+                 ("PowerShell", '& "C:\\x\\opencode.exe" auth export')]
+        for outil, cmd in refus:
+            with self.subTest(cmd=cmd):
+                s, _ = garde_commande.juge(json.dumps({"tool_name": outil, "tool_input": {"command": cmd}}))
+                self.assertIn("coffre", s)
+        for outil, cmd in (("Bash", "opencode auth list"), ("PowerShell", "opencode models")):
+            with self.subTest(temoin=cmd):
+                s, _ = garde_commande.juge(json.dumps({"tool_name": outil, "tool_input": {"command": cmd}}))
+                self.assertEqual(s, "")
 
 
 def _fausse(prefixe, n=40):

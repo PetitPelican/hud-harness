@@ -60,7 +60,9 @@ SANS_VALEURS = (".example", ".sample", ".template", ".dist", ".defaults", ".sche
 
 
 def _nom(t):
-    return re.split(r"[\\/]", t)[-1].lower()
+    # Sous Windows, `doppler.exe`, `opencode.cmd` : le même programme (1.3.0).
+    n = re.split(r"[\\/]", t)[-1].lower()
+    return re.sub(r"\.(exe|cmd|bat|ps1)$", "", n)
 
 
 # Les noms de fichiers qui portent des secrets, comparés en minuscules : NTFS et
@@ -96,6 +98,9 @@ def fichier_secret(chemin):
     if base.startswith("client_secret") and base.endswith(".json"):
         return True
     if parent == ".aws" and base == "credentials":
+        return True
+    # La base d'OpenCode garde les identifiants du compte avec les sessions (1.3.0).
+    if parent == "opencode" and base.startswith("opencode.db"):
         return True
     if parent == ".ssh" and base not in SSH_PUBLICS and not base.endswith(".pub"):
         return True
@@ -192,7 +197,9 @@ def _reducteur(prog, args):
 
 def _commande(prog, args, cwd=None):
     """`(raison, taisable)` si la commande affiche des valeurs, sinon None.
-    `taisable` : `--silent` la fait taire (les écritures Doppler)."""
+    `taisable` : `--silent` la fait taire (les écritures Doppler) ; `"erreur"` : la valeur
+    sort sur l'erreur ; `"toujours"` : ni un tube, ni une capture, ni un fichier ne
+    l'excusent."""
     mots = _mots(args)
     # `doppler run -- env`, `op run -- printenv X`… : tout le coffre d'un coup.
     if prog in LANCEURS and mots[:1] == [LANCEURS[prog]]:
@@ -265,6 +272,19 @@ def _commande(prog, args, cwd=None):
         if mots[:2] == ["env", "pull"] and len(mots) > 2 and mots[2] in ECRAN:
             return ("`vercel env pull %s` imprime les variables — laisse-la écrire "
                     "`.env.local`" % mots[2], False)
+        return None
+    if prog == "opencode":
+        if mots[:2] == ["auth", "export"]:
+            # Ni capturée ni écrite : la sortie sert à recopier le compte ailleurs.
+            return ("`opencode auth export` imprime les identifiants du compte OpenCode, secrets "
+                    "compris — un agent n'en a pas l'usage ; pour savoir qui est connecté : "
+                    "`opencode auth list`", "toujours")
+        return None
+    if prog in ("sqlite3", "sqlite"):
+        for a in args:
+            if not a.startswith("-") and secret_vise(a, cwd):
+                return ("`%s %s` lit une base qui garde des identifiants — elle ne se lit pas "
+                        "par un agent" % (prog, a), "toujours")
         return None
     if prog in LECTEURS:
         if _reducteur(prog, args):
@@ -535,6 +555,8 @@ def _juge_jetons(jetons, profondeur, capture, cwd=None):
             if d is None:
                 continue
             raison, taisable = d
+            if taisable == "toujours":
+                return raison
             if taisable == "erreur":
                 # La valeur sort sur l'erreur : ni un tube ni une capture ne la retiennent.
                 if _redirige(seg, 2):
@@ -613,9 +635,14 @@ def juge(d):
 
 
 def main(entree):
+    import coffre_app
+    # Le dépôt de sauvegarde et le coffre de HUD (1.3.0) : pour les commandes, c'est la
+    # garde des commandes qui la joue, en propre ; ici, les lectures et recherches.
+    if coffre_app.main(entree, outils=("Read", "Grep")):
+        return
     bas = entree.lower()
     if not any(m in bas for m in ("doppler", "supabase", "gh", "security", "stripe", "vercel",
-                                  "env", "mcp.json", "secret", "printenv")):
+                                  "env", "mcp.json", "secret", "printenv", "opencode")):
         return
     import json
     try:

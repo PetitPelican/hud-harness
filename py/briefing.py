@@ -1376,6 +1376,11 @@ def compose(r, projet, session):
     if f is not None:
         l.append("Sous-agents : model \"%s\" (forfait %s) — haiku ou fable si la fiche ou "
                  "l'humain le demande." % (sous_agent.MODELE_DU_FORFAIT[f], f.capitalize()))
+    # L'APERÇU DE HUD (demande de HUD, 28/12/2026) : sur un poste qui porte HUD, un
+    # rendu se montre par l'outil du cockpit, qui ouvre le panneau d'aperçu.
+    if os.path.isdir(os.path.join(socle.maison(), ".agent-cockpit")):
+        l.append("Aperçu : dans HUD, une maquette ou un rendu se montre à l'humain par "
+                 "l'outil `show_artifact` du cockpit, jamais un chemin en texte.")
     return "\n".join(l)
 
 

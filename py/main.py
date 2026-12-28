@@ -13,7 +13,7 @@ import sys
 
 MINIMUM = (3, 9)
 # Les hooks qui REFUSENT quand ils sont absents rendent 2 ; tous les autres 1.
-_REFUSE = ("mind-guard", "consignes", "production", "coffre", "sous-agent", "garde-commande",
+_REFUSE = ("mind-guard", "consignes", "production", "coffre", "coffre-app", "sous-agent", "garde-commande",
            "contournement", "crochets-projet")
 
 
@@ -46,6 +46,7 @@ TABLE = {
     "production":    ("production", "main", "stdin"),
     "laissez-passer": ("production", "laissez_passer", "code"),
     "coffre":        ("coffre", "main", "stdin"),
+    "coffre-app":    ("coffre_app", "main", "stdin"),
     "coffre-temoin": ("coffre", "temoin", "stdin"),
     "artefacts":     ("artefacts", "main", "stdin"),
     "artefacts-releve": ("artefacts", "apres", "stdin"),
@@ -95,6 +96,7 @@ TABLE = {
     "leurre":        ("leurre", "main", "code"),
     "catalogue":     ("catalogue", "main", "code"),
     "aligne":        ("aligne", "main", "code"),
+    "maj":           ("maj", "main", "code"),
     "outils":        ("outils", "main", "code"),
     "repetitions":   ("repetitions", "main", "code"),
     "ecart":         ("ecart", "main", "code"),
@@ -120,7 +122,7 @@ POSER LE HARNAIS SUR UN PROJET — le seul geste à connaître pour démarrer :
   mesure       les chiffres du parc, agent par agent : versions, battement des crochets,
                renvois par garde, mémoire, savoir-faire, parcours · `--json` (0.21.0)
   sauvegarde   `inventaire` ce qu'elle emporterait · `preparer` recopie les agents nommés
-               dans un dépôt local · `restaurer` · à blanc sans `--go` · `--json` (1.2.0)
+               dans un dépôt local · `restaurer` · à blanc sans `--go` · `envoyer` · `--json` (1.3.0)
   savoir-faire chaque savoir-faire d'un agent : appels, occasions, réflexe ; utilisé,
                oublié ou sans occasion · `--jours 60` `--json` (0.21.0)
   demandes     les mots que l'humain a tapés dans ce projet, tous agents, le plus récent
@@ -146,6 +148,8 @@ POSER LE HARNAIS SUR UN PROJET — le seul geste à connaître pour démarrer :
   resolution   où vit la mémoire de ce dossier (JSON complet)
   memoire      la même, restreinte — sert à comparer deux versions
   bascule      bascule un projet d'un canal de hooks à l'autre
+  maj          A B… le paquet à la version du marché pour ces dossiers, chacun relu après ·
+               à blanc par défaut · `--go` · `--json` · `--voulue X.Y.Z` · `--sans-rafraichir` (1.3.0)
   aligne       les agents d'un même dépôt que `claude plugin update` laisse sur l'ancienne
                version, alignés dans le registre · à blanc par défaut · `--go` (0.19.19)
   outils       les outils de l'agent d'après sa fiche de profil : la fiche nomme des types,
@@ -192,6 +196,8 @@ APPELÉES PAR LE HARNAIS (chacune lit sa charge JSON sur l'entrée standard) :
   production PreToolUse/Bash — rien ne part en Production sans laissez-passer (0.19)
   coffre       PreToolUse/Bash, Read, Grep — aucun outil n'affiche une valeur de secret (0.19.1)
   coffre-temoin PostToolUse — une clé passée en clair se signale : à refaire (0.19.1)
+  coffre-app   PreToolUse/Bash, PowerShell, Read, Grep, Edit, Write — le dépôt de sauvegarde et le
+               coffre de HUD hors d'atteinte des agents (1.3.0)
   droits       PreToolUse, sous Antigravity seulement — les refus des réglages du projet (0.20.2)
   taches       Stop — les tâches Notion citées par les commits du tour sont à jour (0.19.2)
   sous-agent   PreToolUse/Agent, Task, Workflow — pas de sous-agent qui lit des images ou un

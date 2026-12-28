@@ -390,5 +390,256 @@ class Restaurer(Base):
         self.assertFalse(os.path.exists(os.path.join(self.d, "hors.md")))
 
 
+def git(*a, cwd=None):
+    return subprocess.run(["git"] + list(a), cwd=cwd, capture_output=True, text=True, check=True).stdout.strip()
+
+
+TERME = "terme-interdit-essai"
+
+
+class Envoyer(Base):
+
+    def setUp(self):
+        super().setUp()
+        ecris(self.maison, ".claude/harnais-sauvegarde-mentions", "# une par ligne\n%s\n" % TERME)
+        self.depot = os.path.join(self.d, "sauvegarde")
+        self.distant = os.path.join(self.d, "distant.git")
+        git("init", "-q", "--bare", "-b", "main", self.distant)
+        self.prep = sauvegarde.preparer(self.racine, self.depot, ["Alpha"], self.maison, go=True)
+
+    def envoie(self, vu=None, url=None, schemas=("https", "file")):
+        return sauvegarde.envoyer(self.depot, self.distant if url is None else url, vu, self.maison, schemas)
+
+    def journal(self):
+        with open(os.path.join(self.depot, ".git", sauvegarde.JOURNAL_ENVOIS), encoding="utf-8") as h:
+            return [json.loads(x) for x in h]
+
+    def distant_vide(self):
+        return subprocess.run(["git", "-C", self.distant, "rev-parse", "--verify", "-q", "main"],
+                              capture_output=True).returncode != 0
+
+    def test_premier_envoi_a_voir_puis_vu_part_puis_rien_de_neuf(self):
+        r = self.envoie()
+        self.assertEqual(r["etat"], "a_voir", r)
+        self.assertTrue(r["premier"])
+        self.assertEqual(r["arbre"], self.prep["arbre"], "l'arbre à montrer est celui que preparer a rendu")
+        self.assertTrue(self.distant_vide(), "TÉMOIN : rien n'est parti sans être vu")
+        r = self.envoie(vu=self.prep["arbre"])
+        self.assertEqual(r["etat"], "ok", r)
+        self.assertEqual(git("-C", self.distant, "rev-parse", "main"), r["commit"])
+        self.assertIsNone(r["prive"], "un chemin local n'est pas jugé public ou privé")
+        r = self.envoie()
+        self.assertEqual(r["etat"], "rien", "ensuite, plus de premier envoi : vu n'est plus exigé")
+        self.assertFalse(r["premier"])
+
+    def test_ce_qui_a_ete_vu_doit_etre_ce_qui_part(self):
+        r = self.envoie(vu="0" * 40)
+        self.assertEqual(r["etat"], "refuse")
+        self.assertIn("refaire l'aperçu", r["raison"])
+        self.assertTrue(self.distant_vide())
+
+    def test_un_distant_qui_a_avance_n_est_jamais_ecrase(self):
+        self.envoie(vu=self.prep["arbre"])
+        autre = os.path.join(self.d, "autre")
+        git("clone", "-q", self.distant, autre)
+        ecris(autre, "ailleurs.md", "un autre poste\n")
+        git("-C", autre, "add", "-A")
+        git("-C", autre, "-c", "user.name=e", "-c", "user.email=e@e.invalid", "commit", "-q", "-m", "x")
+        git("-C", autre, "push", "-q", "origin", "main")
+        tete = git("-C", self.distant, "rev-parse", "main")
+        ecris(self.alpha, "brain/mind/todo.md", "# todo du jour\n")
+        sauvegarde.preparer(self.racine, self.depot, ["Alpha"], self.maison, go=True)
+        r = self.envoie()
+        self.assertEqual(r["etat"], "refuse")
+        self.assertIn("jamais écrasé", r["raison"])
+        self.assertEqual(git("-C", self.distant, "rev-parse", "main"), tete, "TÉMOIN : le distant n'a pas bougé")
+
+    def test_adresse_absente_ou_pas_https_ou_sans_depot_refuse(self):
+        self.assertEqual(self.envoie(url="")["etat"], "refuse")
+        r = sauvegarde.envoyer(self.depot, self.distant, self.prep["arbre"], self.maison)
+        self.assertEqual(r["etat"], "refuse")
+        self.assertIn("https", r["raison"], "par défaut, un chemin local n'est pas une adresse acceptée")
+        self.assertEqual(sauvegarde.envoyer(os.path.join(self.d, "nulle-part"), self.distant)["etat"], "refuse")
+        self.assertTrue(self.distant_vide())
+
+    def test_une_origine_reglee_qui_differe_est_refusee(self):
+        git("-C", self.depot, "remote", "add", "origin", os.path.join(self.d, "ailleurs.git"))
+        r = self.envoie(vu=self.prep["arbre"])
+        self.assertEqual(r["etat"], "refuse")
+        self.assertIn("origine", r["raison"])
+        git("-C", self.depot, "remote", "set-url", "origin", self.distant + "/")
+        self.assertEqual(self.envoie(vu=self.prep["arbre"])["etat"], "ok", "la même adresse, à la barre près")
+
+    def test_un_distant_lisible_sans_identifiant_est_refuse(self):
+        with mock.patch.object(sauvegarde, "_lecture_anonyme", return_value=True):
+            r = self.envoie(vu=self.prep["arbre"])
+        self.assertEqual(r["etat"], "refuse")
+        self.assertIn("public", r["raison"])
+        self.assertIs(r["prive"], False)
+        self.assertTrue(self.distant_vide())
+
+    def test_sans_listes_locales_refuse(self):
+        os.remove(os.path.join(self.maison, ".claude", "harnais-sauvegarde-mentions"))
+        r = self.envoie(vu=self.prep["arbre"])
+        self.assertEqual(r["etat"], "refuse")
+        self.assertIn("listes locales absentes", r["raison"])
+        self.assertTrue(self.distant_vide())
+
+    def test_un_crochet_pose_un_fichier_depose_ou_un_commit_etranger_sont_refuses(self):
+        crochet = ecris(self.depot, ".git/hooks/pre-push", "#!/bin/sh\nexit 0\n")
+        r = self.envoie(vu=self.prep["arbre"])
+        self.assertEqual(r["etat"], "refuse")
+        self.assertIn("pre-push", r["raison"])
+        os.remove(crochet)
+        depose = ecris(self.depot, "atelier/Alpha/depose.md", "déposé par un tiers\n")
+        self.assertIn("changements", self.envoie(vu=self.prep["arbre"])["raison"])
+        git("-C", self.depot, "add", "-A")
+        git("-C", self.depot, "-c", "user.name=t", "-c", "user.email=t@t.invalid", "commit", "-q", "-m", "tiers")
+        r = self.envoie()
+        self.assertEqual(r["etat"], "refuse")
+        self.assertIn("ne vient pas de la sauvegarde", r["raison"])
+        self.assertTrue(self.distant_vide())
+        self.assertTrue(os.path.isfile(depose))
+
+    def test_chaque_tentative_est_journalisee_hors_de_ce_qui_part(self):
+        self.envoie()
+        self.envoie(vu=self.prep["arbre"])
+        j = self.journal()
+        self.assertEqual([x["etat"] for x in j], ["a_voir", "ok"])
+        self.assertIn("atelier/Alpha/CLAUDE.md", j[1]["fichiers"])
+        self.assertEqual(j[1]["commit"], self.prep["commit"])
+        self.assertNotIn(sauvegarde.JOURNAL_ENVOIS, git("-C", self.distant, "ls-tree", "-r", "--name-only", "main"))
+
+    def test_lecture_des_reponses_de_git(self):
+        self.assertEqual(sauvegarde._classe(1, "", "fatal: unable to access 'https://h/x': Could not resolve host: h")[0],
+                         "en_retard")
+        etat, raison = sauvegarde._classe(128, "", "remote: Invalid username or password.\n"
+                                                    "fatal: Authentication failed for 'https://moi:jeton-essai@h/x'")
+        self.assertEqual(etat, "refuse")
+        self.assertNotIn("jeton-essai", raison, "l'identifiant d'une adresse n'est jamais redit")
+        self.assertEqual(sauvegarde._classe(0, "To x\n=\tHEAD:refs/heads/main\t[up to date]\nDone", "")[0], "rien")
+        self.assertIsNone(sauvegarde._lecture_anonyme(self.distant), "pas d'https : on ne sait pas")
+        self.assertEqual(sauvegarde._schema("https://h/x.git"), "https")
+        self.assertEqual(sauvegarde._schema("git@h:x.git"), "ssh")
+        self.assertEqual(sauvegarde._schema(self.distant), "file")
+
+    def test_la_commande(self):
+        with mock.patch.object(sys, "stderr", io.StringIO()):
+            self.assertEqual(sauvegarde.main(["envoyer"]), 2)
+        sortie = io.StringIO()
+        with mock.patch.object(sys, "stdout", sortie):
+            code = sauvegarde.main(["envoyer", "--depot-local", self.depot, "--url", "https://h.invalid/x.git",
+                                    "--vu", self.prep["arbre"], "--json"])
+        r = json.loads(sortie.getvalue())
+        self.assertEqual(code, 1)
+        self.assertEqual(r["etat"], "en_retard", "les gardes passent ; l'hôte ne se résout pas : la sauvegarde reste sur le poste")
+        self.assertTrue(self.distant_vide())
+
+
+class Gardes(Base):
+    """Les gardes de preparer demandées par l'avis de sécurité (27-28/12) : exclusions du poste, mémoire
+    locale, scan bloquant du contenu indexé, dépôt touché par un tiers."""
+
+    def setUp(self):
+        super().setUp()
+        ecris(self.maison, ".claude/harnais-sauvegarde-mentions", "%s\n" % TERME)
+        self.depot = os.path.join(self.d, "sauvegarde")
+
+    def prepare(self, *cles):
+        return sauvegarde.preparer(self.racine, self.depot, list(cles), self.maison, go=True)
+
+    def test_brain_local_reste_sur_le_poste(self):
+        ecris(self.alpha, "brain/local/a-moi.md", "local\n")
+        u = self.unite(self.releve(), "Alpha")
+        self.assertNotIn("brain/local/a-moi.md", self.chemins(u))
+        self.assertIn({"chemin": "brain/local", "raison": sauvegarde.BRAIN_LOCAL_RAISON}, u["exclus"])
+
+    def test_un_agent_exclu_par_le_poste_n_est_ni_lu_ni_prepare(self):
+        ecris(self.maison, ".claude/harnais-sauvegarde-exclus", "# jamais\nbeta/agents/po\n")
+        lus = []
+        vrai = sauvegarde._juge
+        with mock.patch.object(sauvegarde, "_juge", side_effect=lambda b, p, motifs=(): lus.append(p) or vrai(b, p, motifs)):
+            u = self.unite(self.releve(), "Beta · PO")
+        self.assertTrue(u["exclu_poste"])
+        self.assertEqual(u["fichiers"], [])
+        self.assertFalse(any(os.path.join("agents", "PO") in p for p in lus), "TÉMOIN : rien de PO n'est lu")
+        r = self.prepare("Alpha", "Beta/agents/PO")
+        self.assertEqual(r["exclus_poste"], ["Beta/agents/PO"])
+        self.assertFalse(any(k.startswith("atelier/Beta") for k in contenu(self.depot)))
+
+    def test_une_touche_au_scan_bloque_le_premier_commit_et_ne_laisse_rien(self):
+        ecris(self.alpha, "brain/%s.md" % TERME, "contenu sans rien\n")
+        r = self.prepare("Alpha")
+        self.assertEqual(r["bloque"], [{"chemin": "atelier/Alpha/brain/%s.md" % TERME, "liste": "mentions du poste"},
+                                       {"chemin": "sauvegarde.json", "liste": "mentions du poste"}],
+                         "le chemin, et le manifeste qui le nomme")
+        self.assertIsNone(r["commit"])
+        self.assertEqual(commits(self.depot), 0)
+        self.assertEqual(contenu(self.depot), {}, "rien d'écrit ne reste")
+        self.assertEqual(sauvegarde._changes(self.depot), [])
+
+    def test_une_touche_au_scan_remet_le_dernier_commit(self):
+        premier = self.prepare("Alpha")
+        avant = contenu(self.depot)
+        ecris(self.alpha, "brain/%s.md" % TERME, "contenu sans rien\n")
+        ecris(self.alpha, "brain/mind/todo.md", "# todo changé\n")
+        r = self.prepare("Alpha")
+        self.assertTrue(r["bloque"])
+        self.assertEqual(contenu(self.depot), avant, "le dépôt revient au dernier commit")
+        self.assertEqual(sauvegarde._changes(self.depot), [])
+        self.assertEqual(r["arbre"], premier["arbre"])
+        self.assertNotIn(TERME, json.dumps(r).replace("brain/%s.md" % TERME, ""), "le terme n'est redit que dans le chemin")
+
+    def test_un_secret_vu_au_scan_bloque(self):
+        import coffre
+        ecris(self.alpha, "brain/mind/note.md", "MARQUE-ESSAI\n")
+        appels = {"n": 0}
+
+        def cles(t):   # le tri le laisse passer, le scan le voit : la seconde barrière tient seule
+            if "MARQUE-ESSAI" in t:
+                appels["n"] += 1
+                return [("sorte-essai", 40, "abcd1234")] if appels["n"] > 2 else []
+            return []
+        with mock.patch.object(coffre, "cles", side_effect=cles):
+            r = self.prepare("Alpha")
+        self.assertIn({"chemin": "atelier/Alpha/brain/mind/note.md", "liste": "secret"}, r["bloque"])
+        self.assertEqual(commits(self.depot), 0)
+
+    def test_un_fichier_depose_ou_un_crochet_arrete_tout(self):
+        self.prepare("Alpha")
+        ecris(self.depot, "depose.md", "tiers\n")
+        ecris(self.alpha, "brain/mind/todo.md", "# todo changé\n")
+        with self.assertRaises(ValueError) as e:
+            self.prepare("Alpha")
+        self.assertIn("depose.md", str(e.exception))
+        os.remove(os.path.join(self.depot, "depose.md"))
+        ecris(self.depot, ".git/hooks/pre-commit", "#!/bin/sh\nexit 0\n")
+        with self.assertRaises(ValueError) as e:
+            self.prepare("Alpha")
+        self.assertIn("pre-commit", str(e.exception))
+        self.assertEqual(commits(self.depot), 1)
+
+    def test_un_dossier_des_crochets_regle_localement_est_refuse(self):
+        self.prepare("Alpha")
+        vrai = sauvegarde._git
+
+        def faux(depot, *a, **k):   # le réglage local lu, sans le poser pour de vrai
+            if a[:3] == ("config", "--local", "--get"):
+                return subprocess.CompletedProcess(a, 0, "\n", "")
+            return vrai(depot, *a, **k)
+        with mock.patch.object(sauvegarde, "_git", side_effect=faux):
+            self.assertEqual(sauvegarde.crochets(self.depot), ["réglage core.hooksPath de la configuration locale"])
+        self.assertEqual(sauvegarde.crochets(self.depot), [], "TÉMOIN : sans réglage, rien")
+
+    def test_preparer_rend_l_arbre_et_le_contenu(self):
+        r = self.prepare("Alpha")
+        self.assertEqual(r["arbre"], git("-C", self.depot, "rev-parse", "HEAD^{tree}"))
+        self.assertIn("atelier/Alpha/CLAUDE.md", r["contenu"])
+        self.assertIn("sauvegarde.json", r["contenu"])
+        r = self.prepare("Alpha")
+        self.assertTrue(r["rien_de_neuf"])
+        self.assertEqual(r["arbre"], git("-C", self.depot, "rev-parse", "HEAD^{tree}"))
+
+
 if __name__ == "__main__":
     unittest.main()

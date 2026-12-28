@@ -437,6 +437,33 @@ def juge_copie(cmd, depart):
         "commande." % (cible, os.path.join(r.mind, "code-<sujet>")))
 
 
+def cerveau_au_dessus(r, depart):
+    """La résolution du projet à cerveau quand le commit vise un dépôt imbriqué
+    sans mémoire à lui — sinon `None`.
+
+    Le dépôt imbriqué n'a pas de `brain/` : résoudre depuis lui rend
+    `SansMemoire` (ou `EnPlace`) et réclame un `.mind/state.md` qui n'existe pas.
+    On rend donc le cerveau du projet au-dessus. Condition 2 : un dépôt imbriqué
+    qui tient son propre état reste jugé dessus. Condition 5 : `brain/` peut
+    être un dépôt à part, où l'on enregistre la mémoire et non du code.
+    """
+    import memoire
+    import os
+    from memoire import Forme
+    if r.forme not in (Forme.SansMemoire, Forme.EnPlace) or r.arbre is None:
+        return None
+    if r.mind is not None and os.path.isfile(os.path.join(r.mind, "state.md")):
+        return None
+    q = memoire.resous(depart)
+    if q.forme != Forme.Brain or q.arbre is None:
+        return None
+    if not memoire._strip_prefix(r.arbre, q.arbre):
+        return None
+    if memoire._strip_prefix(r.arbre, q.projet) is not None:
+        return None
+    return q
+
+
 def juge(entree, depart):
     """Rend le motif (`str`) pour refuser, `None` pour laisser passer."""
     import json
@@ -476,6 +503,10 @@ def juge(entree, depart):
     # GIT DEPUIS LE DOSSIER COURANT, POSITION DEPUIS `depart` — les deux
     # repères de ce fichier, déjà nommés plus haut, et déjà confondus une fois.
     r = memoire.resous_depuis(courant, depart)
+    q = cerveau_au_dessus(r, depart)
+    imbrique = q is not None
+    if imbrique:
+        r = q
     # `prefixe_lot`, PAS `lot` : ce qui suit compose des chemins.
     lot, projet = r.prefixe_lot, r.prefixe_projet
     # En forme DÉPORTÉE, `.fact/` n'est pas dans CE dépôt : aucun chemin rendu
@@ -511,7 +542,7 @@ def juge(entree, depart):
             return motif
     if forme in (Forme.EnPlace, Forme.Ambigue) or en_memoire:
         faits = r.prefixe_fact
-    elif forme == Forme.Equipe or (forme == Forme.Brain and r.brain_autonome):
+    elif imbrique or forme == Forme.Equipe or (forme == Forme.Brain and r.brain_autonome):
         # v2 · le cerveau. Ce qui décide n'est plus la forme mais son
         # autonomie : un cerveau qui a son propre dépôt ne montre aucun de ses
         # chemins ici, exactement comme la mémoire déportée d'avant.
@@ -537,7 +568,7 @@ def juge(entree, depart):
     # FORME, et les chemins ne servent plus qu'à lire des fichiers.
     # « La mémoire vit dans un AUTRE dépôt » — le seul sens qui reste. En v1
     # c'était la forme déportée ; en v2 c'est un cerveau qui a son propre `.git`.
-    deportee = not en_memoire and (forme in (Forme.Deportee, Forme.Equipe)
+    deportee = not en_memoire and (imbrique or forme in (Forme.Deportee, Forme.Equipe)
                                    or (forme == Forme.Brain and r.brain_autonome))
     if deportee:
         d_mind, d_fact = r.mind, r.fact
@@ -670,6 +701,13 @@ def juge(entree, depart):
                 else:
                     tete = "n'est pas à jour"
                 liste = " ; ".join(m for _, m in maux)
+                if d_mind is not None:
+                    # Pas dans ce dépôt : rien à `git add` ici, nommer le fichier du disque.
+                    nom = socle.chemin_affiche(memoire._canon(depart) or depart,
+                                               os.path.join(d_mind, "state.md"))
+                    return ("mind-guard : `%s` %s — %s. Corrige-le, puis recommite : ta "
+                            "mémoire est versionnée à part, il n'y a rien à `git add` ici."
+                            % (nom, tete, liste))
                 return ("mind-guard : `%s` %s — %s. Corrige, réindexe (`git add %s`), "
                         "puis recommite." % (state, tete, liste, state))
 
@@ -692,6 +730,14 @@ def juge(entree, depart):
             else:
                 contenu = tete if rc == 0 else ""
         if not champ(entete(contenu), "cap"):
+            if imbrique:
+                nom = socle.chemin_affiche(memoire._canon(depart) or depart,
+                                           os.path.join(d_fact, "base.md"))
+                return (
+                    "mind-guard : `%s` ne porte pas de `cap:` — le tableau de bord n'a alors "
+                    "AUCUNE réponse au niveau du projet, quel que soit le nombre d'agents qui s'y "
+                    "déclarent. Écris-y l'en-tête `---` avec `cap:`, puis recommite (` # fact-ok`, "
+                    "c'est `.fact/`)." % nom)
             return (
                 "mind-guard : `%sbase.md` ne porte pas de `cap:` — le tableau de bord n'a alors "
                 "AUCUNE réponse au niveau du projet, quel que soit le nombre d'agents qui s'y "
@@ -728,6 +774,16 @@ def juge(entree, depart):
         # Nommé depuis le dossier de l'agent, comme partout ailleurs. Chemins
         # RÉSOLUS : sous macOS, le dossier temporaire a deux orthographes.
         ici = memoire._canon(depart) or depart
+        if imbrique:
+            return (
+                "mind-guard : du code projet est indexé (%s) alors que ta déclaration d'état n'a "
+                "pas bougé depuis. C'est ce que le tableau de bord lit pour savoir où en est ce "
+                "projet. Mets `%s` à jour (dont le champ `maj:`), puis recommite. Si "
+                "elle n'a vraiment pas à bouger, ajoute ` # mind-ok` à la fin de la commande.\n\n"
+                "Ta mémoire vit hors du dépôt de ce commit (`brain`) : il n'y a rien à `git add` "
+                "ici, la garde lit ce fichier sur le disque."
+                % (echantillon(code, 5),
+                   socle.chemin_affiche(ici, os.path.join(d_mind, "state.md"))))
         return (
             "mind-guard : du code projet est indexé (%s) alors que ta déclaration d'état n'a "
             "pas bougé depuis. C'est ce que le tableau de bord lit pour savoir où en est ce "

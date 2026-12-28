@@ -202,7 +202,7 @@
      "deporte": "True"
     }
    },
-   "sortie": "{\"hookSpecificOutput\": {\"hookEventName\": \"PreToolUse\", \"permissionDecision\": \"deny\", \"permissionDecisionReason\": \"mind-guard : `.mind/state.md` ne serait plus lisible par le tableau de bord — il n'a plus d'en-tête `---` en première ligne — le collecteur le range en « aucune déclaration » et le projet disparaît du tableau de bord. Corrige, réindexe (`git add .mind/state.md`), puis recommite.\"}}"
+   "sortie": "{\"hookSpecificOutput\": {\"hookEventName\": \"PreToolUse\", \"permissionDecision\": \"deny\", \"permissionDecisionReason\": \"mind-guard : `memoire/.mind/state.md` ne serait plus lisible par le tableau de bord — il n'a plus d'en-tête `---` en première ligne — le collecteur le range en « aucune déclaration » et le projet disparaît du tableau de bord. Corrige-le, puis recommite : ta mémoire est versionnée à part, il n'y a rien à `git add` ici.\"}}"
   },
   {
    "nom": "deux-depots",

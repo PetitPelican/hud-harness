@@ -168,6 +168,11 @@ def juge(d):
 
 
 def main(entree):
+    import coffre_app
+    # Le dépôt de sauvegarde de HUD ne s'écrit pas par un outil d'agent (1.3.0) : un
+    # fichier déposé là partirait au prochain envoi.
+    if coffre_app.main(entree, outils=("Edit", "Write", "MultiEdit", "NotebookEdit")):
+        return
     bas = entree.lower()
     if not any(m in bas for m in _INDICES):
         return

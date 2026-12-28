@@ -498,7 +498,7 @@ casse un usage existant monte le premier chiffre.
   Retirer le marché désinstalle aussi le paquet : c'est `install` qui le repose,
   `update` ne trouverait plus rien à mettre à jour (corrigé en 1.1.0).
 
-## La sauvegarde de l'atelier (1.1.0, puis 1.2.0)
+## La sauvegarde de l'atelier (1.1.0, 1.2.0, puis 1.3.0)
 
     harnais sauvegarde inventaire [--racine DOSSIER] [--json]
 
@@ -528,11 +528,54 @@ rejugé au moment d'être écrit ; un fichier disparu est retiré ; un agent non
 n'est ni lu ni retiré. `restaurer` remet une sauvegarde sur un poste : un fichier
 absent est créé, un fichier qui diffère est montré, et avec `--go` remplacé après
 une copie de l'existant à côté de lui. Les deux sont à blanc sans `--go`. Rien
-n'est envoyé : le dépôt distant et la connexion sont l'affaire de l'application.
+n'est envoyé par ces deux-là.
 
-Une mention que le poste interdit de sauvegarder (une politique d'entreprise, par
-exemple) se liste dans `~/.claude/harnais-sauvegarde-mentions`, une par ligne : un
-fichier qui la porte reste sur le poste, et la mention n'est jamais redite.
+Avant chaque commit, `preparer` relit le contenu indexé (chemins et octets) contre les
+secrets et les listes locales du poste : une seule touche, et rien n'est commité ; il
+rend le chemin et la liste touchée, jamais le terme. Seuls les chemins qu'il écrit
+entrent dans l'index : un fichier déposé par un tiers dans le dépôt local, ou un
+crochet git posé, arrête tout. Il rend `arbre` (l'empreinte de ce qui partirait) et
+`contenu` (tout ce que porte le dépôt local).
+
+    harnais sauvegarde envoyer --depot-local D --url https://… [--vu ARBRE] [--json]
+
+Pousse la branche `main` vers l'adresse donnée, refspec explicite. L'identification
+est celle que l'application a réglée dans la configuration locale du dépôt : rien ne
+passe par un argument ni une variable d'environnement, et aucune invite n'attend.
+Refusés : un distant https qui se lit sans identifiant (public), une adresse qui
+n'est pas https, une origine réglée qui diffère de l'adresse, un crochet git posé
+(ou un dossier de crochets réglé localement),
+un dépôt changé hors de la sauvegarde, un dernier commit qui ne vient pas d'elle, un
+poste sans liste locale de mentions. Jamais forcé : un distant qui a des commits que
+le poste n'a pas fait refuser l'envoi. Au premier envoi, l'historique git étant
+définitif, `--vu` doit porter l'arbre montré à l'humain : sinon l'état est « a_voir ».
+Sans réseau, l'état dit « en retard ». Chaque tentative est notée dans le dossier git
+du dépôt local (`harnais-envois.jsonl` : commit, arbre, fichiers), hors de ce qui part.
+
+Les réglages du poste, une entrée par ligne, jamais dans le paquet :
+- `~/.claude/harnais-sauvegarde-mentions` : les mentions que le poste interdit de
+  sauvegarder (une politique d'entreprise, des noms). Un fichier qui en porte une
+  reste sur le poste ; au commit, une touche bloque tout. Sans ce fichier, l'envoi
+  est refusé : le contrôle serait vide.
+- `~/.claude/harnais-sauvegarde-exclus` : les clés d'agent que le poste n'envoie
+  jamais. Leurs fichiers ne sont pas même lus.
+
+`brain/local/` ne part jamais.
+
+Le dépôt de sauvegarde et le coffre de l'application restent hors d'atteinte des
+agents (garde `coffre-app`, jouée par les gardes des commandes, des lectures et des
+écritures). Sont refusés : toute commande ou tout outil de fichiers qui vise
+`~/.agent-cockpit/sauvegarde` (ou `$COCKPIT_HOME/sauvegarde`), l'assistant
+d'identification git de l'application, et toute lecture de ses identifiants dans le
+coffre du système. Un dossier de crochets réglé dans la configuration locale du dépôt
+compte comme un crochet posé.
+
+## Le code d'un dépôt imbriqué se juge contre la mémoire de l'agent (1.3.0)
+
+Un agent seul qui tient `brain/` dans le dépôt du projet et son code dans un dépôt
+`code/` posé dedans : la garde de commit lit son état depuis la position de l'agent,
+sur le disque, comme pour une équipe. Elle ne réclame plus un `git add` impossible, et
+` # mind-ok` redevient une exception.
 
 ## Pas de bricolage iOS (1.0.14)
 
@@ -838,6 +881,21 @@ jour l'inscription de chaque projet — rien à compiler. Dans chaque dossier de
 lancement :
 
     claude plugin update harnais@atelier --scope project
+
+Ou, pour un ou plusieurs dossiers d'un coup (1.3.0) :
+
+    harnais maj A B                  ce qui serait fait, sans rien écrire
+    harnais maj A B --go             fait, après une copie du registre
+    harnais maj A --go --json --voulue X.Y.Z    pour un programme
+
+Elle rafraîchit le marché (sauf `--sans-rafraichir`), passe chaque dossier par
+`claude plugin update` dans sa portée, puis **relit le registre** : un dossier n'est
+« fait » que si son inscription porte la version voulue et que le code est là. Chaque
+dossier rend `a_faire`, `fait`, `rien`, `refuse` ou `echec`, avec sa raison ; un échec
+n'arrête pas les suivants. `--voulue` refuse si le marché porte une autre version que
+celle qu'on a montrée. `aussi` nomme les voisins que l'outil a fait monter sans qu'on
+le demande. Un seul écrivain à la fois (verrou du système, `aligne` compris) ; 120 s au
+plus par dossier. Elle ne sait pas si un agent travaille : c'est à qui la lance.
 
 Un agent prend la version **au plus tard à son prochain démarrage**. Une session
 ouverte peut en changer avant (vu le 17/12/2026, déclencheur inconnu) : seule une

@@ -316,6 +316,24 @@ class Metier(unittest.TestCase):
         self.assertNotIn("métier : ", briefing.compose(nu, None, None))
 
 
+class AperçuHUD(unittest.TestCase):
+    """Sur un poste où HUD est installé, le briefing dit comment montrer un rendu à
+    l'humain : l'outil d'aperçu du cockpit (demande de HUD, 28/12/2026)."""
+
+    def test_la_ligne_ne_vient_que_sur_un_poste_qui_porte_hud(self):
+        from unittest import mock
+        d = tempfile.mkdtemp(prefix="brief-apercu-")
+        self.addCleanup(shutil.rmtree, d, True)
+        _ecrire(os.path.join(d, "brain/mind/todo.md"), "# À faire\n")
+        with mock.patch.dict(os.environ, {"HOME": d, "USERPROFILE": d}):
+            self.assertNotIn("show_artifact", briefing.compose(d, d, "s"),
+                             "TÉMOIN : pas de HUD sur le poste, rien n'est dit")
+            os.makedirs(os.path.join(d, ".agent-cockpit"))
+            b = briefing.compose(d, d, "s")
+        self.assertIn("`show_artifact`", b)
+        self.assertIn("jamais un chemin en texte", b)
+
+
 class SousAgents(unittest.TestCase):
     """Le briefing dit le modèle des sous-agents selon le forfait (04/12/2026)."""
 

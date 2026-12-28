@@ -14,9 +14,9 @@ l'emporte : sa sortie est rendue telle quelle, octet pour octet, et les suivants
 jugent pas. L'ordre est celui de la déclaration d'avant ; les quatre gardes qui
 refusent passent avant `envoi`, qui ne fait que demander le clic de l'humain.
 
-    Bash        mind-guard, production, coffre, consignes, contournement, rafale, envoi
+    Bash        mind-guard, production, coffre-app, coffre, consignes, contournement, rafale, envoi
     PowerShell  les mêmes, sur la commande traduite en Bash (`powershell.py`) ;
-                production, contournement et envoi jugent aussi le texte d'origine
+                production, coffre-app, contournement et envoi jugent aussi le texte d'origine
 
 POWERSHELL JUGÉ COMME BASH (audits du CTO et d'Archi, 22/12/2026). Jusque-là,
 sous PowerShell, seules production, contournement et envoi jugeaient :
@@ -55,9 +55,10 @@ import json
 import sys
 
 # (nom de la sous-commande, module) — l'ordre est celui de l'ancienne déclaration.
-GARDES = (("mind-guard", "mind_guard"), ("production", "production"), ("coffre", "coffre"),
-          ("consignes", "consignes"), ("contournement", "contournement"), ("rafale", "rafale"), ("envoi", "envoi"))
-PAR_OUTIL = {"PowerShell": ("production", "contournement", "rafale", "envoi")}
+GARDES = (("mind-guard", "mind_guard"), ("production", "production"), ("coffre-app", "coffre_app"),
+          ("coffre", "coffre"), ("consignes", "consignes"), ("contournement", "contournement"),
+          ("rafale", "rafale"), ("envoi", "envoi"))
+PAR_OUTIL = {"PowerShell": ("production", "coffre-app", "contournement", "rafale", "envoi")}
 DELAI_JUGEMENT = 20.0
 
 MOTIF_DELAI = (
