@@ -348,16 +348,62 @@ def _lis_manifeste(depot):
     return m
 
 
+# Ce qui, dans l'environnement, changerait la destination, le dépôt visé, la vérification
+# du serveur ou le programme lancé par git.
+_ENV_GIT_ECARTE = re.compile(
+    r"^GIT_(CONFIG.*|DIR|WORK_TREE|INDEX_FILE|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|COMMON_DIR|"
+    r"NAMESPACE|SSL_.*|SSH.*|PROXY_.*|EXEC_PATH|TEMPLATE_DIR|EXTERNAL_DIFF|TRACE.*|CURL_VERBOSE|"
+    r"ALLOW_PROTOCOL|AUTHOR_.*|COMMITTER_.*)$", re.IGNORECASE)
+
+
+def _env_git():
+    """L'environnement de TOUS les appels git de la sauvegarde : ni la configuration du
+    système, ni celle de l'utilisateur. Un `url.<autre>.insteadOf` global détourne même une
+    adresse donnée en clair (prouvé le 28/12/2026) ; un filtre, un assistant ou un proxy
+    global changeraient aussi ce qui part ou par où. Sous Windows, le certificat du serveur
+    se vérifie par le magasin du système, que la configuration ignorée réglait."""
+    e = {k: v for k, v in os.environ.items() if not _ENV_GIT_ECARTE.match(k)}
+    e["GIT_CONFIG_NOSYSTEM"] = "1"
+    e["GIT_CONFIG_GLOBAL"] = os.devnull
+    if os.name == "nt":
+        e.update(GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0="http.sslBackend", GIT_CONFIG_VALUE_0="schannel")
+    return e
+
+
 def _git(depot, *a, entree=None):
     if entree is None:
-        return subprocess.run(["git", "-C", depot] + list(a), capture_output=True, text=True,
+        return subprocess.run(["git", "-C", depot] + list(a), capture_output=True, text=True, env=_env_git(),
                               encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL, timeout=120)
-    return subprocess.run(["git", "-C", depot] + list(a), capture_output=True, text=True,
+    return subprocess.run(["git", "-C", depot] + list(a), capture_output=True, text=True, env=_env_git(),
                           encoding="utf-8", errors="replace", input=entree, timeout=120)
 
 
 def _git_octets(depot, *a, entree=b""):
-    return subprocess.run(["git", "-C", depot] + list(a), capture_output=True, input=entree, timeout=120)
+    return subprocess.run(["git", "-C", depot] + list(a), capture_output=True, input=entree, env=_env_git(),
+                          timeout=120)
+
+
+# LA CONFIGURATION LOCALE ADMISE, en liste fermée : ce que `git init` écrit, l'origine, et
+# l'assistant d'identification de l'application. Tout le reste refuse (insteadOf,
+# pushInsteadOf, pushurl, proxy, sslVerify, include, filter, extensions…).
+CLES_LOCALES = {
+    "core.repositoryformatversion", "core.filemode", "core.bare", "core.logallrefupdates",
+    "core.symlinks", "core.ignorecase", "core.precomposeunicode",
+    "remote.origin.url", "remote.origin.fetch", "credential.helper",
+}
+
+
+def cles_locales_refusees(depot):
+    """Les clés de la configuration locale hors de la liste, sans leur valeur. Une
+    configuration illisible compte comme refusée. `core.hooksPath` a son propre refus."""
+    # Le fichier lui-même, sans passer par le dépôt : un réglage (core.worktree) peut
+    # empêcher git de l'ouvrir.
+    r = _git(depot, "config", "--file", os.path.join(depot, ".git", "config"), "--no-includes",
+             "--list", "--name-only", "-z")
+    if r.returncode:
+        return ["configuration locale illisible"]
+    return sorted({k for k in r.stdout.split("\0") if k and k.lower() not in CLES_LOCALES
+                   and k.lower() != "core.hookspath"})
 
 
 def crochets(depot):
@@ -387,8 +433,9 @@ def _changes(depot):
 
 
 def _gitdir(depot):
-    d = _git(depot, "rev-parse", "--git-dir").stdout.strip()
-    return d if os.path.isabs(d) else os.path.join(depot, d)
+    # Jamais demandé à git : dans un dépôt qu'il ne peut plus ouvrir, la réponse est vide,
+    # et le journal s'écrirait au milieu de ce qui part. `.git` est toujours un dossier ici.
+    return os.path.join(depot, ".git")
 
 
 TRACE_PREPARER = "harnais-preparer"
@@ -517,6 +564,10 @@ def preparer(racine, depot, choisis, maison=None, go=False):
     if not out["unites"]:
         return out
     _ouvre_depot(depot)
+    etrangeres = cles_locales_refusees(depot)
+    if etrangeres:
+        raise ValueError("la configuration locale du dépôt de sauvegarde porte des réglages non admis (%s) : à retirer"
+                         % ", ".join(etrangeres))
     poses = crochets(depot)
     if poses:
         raise ValueError("un crochet git est posé dans le dépôt de sauvegarde (%s) : rien n'est écrit, à retirer"
@@ -722,7 +773,7 @@ def _propre(texte):
 def _env_envoi():
     """Jamais d'invite : un envoi sans identifiant échoue au lieu d'attendre une saisie.
     L'identifiant vient de l'application (assistant d'identification ou GIT_ASKPASS)."""
-    e = dict(os.environ)
+    e = _env_git()
     e["GIT_TERMINAL_PROMPT"] = "0"
     e["GCM_INTERACTIVE"] = "never"
     return e
@@ -734,7 +785,7 @@ def _lecture_anonyme(url):
     qu'on lit sans rien présenter est publique, quel que soit le service."""
     if not re.match(r"^https?://", url or ""):
         return None
-    e = {k: v for k, v in os.environ.items() if k not in ("GIT_ASKPASS", "SSH_ASKPASS")}
+    e = {k: v for k, v in _env_git().items() if k not in ("GIT_ASKPASS", "SSH_ASKPASS")}
     e.update(GIT_TERMINAL_PROMPT="0", GCM_INTERACTIVE="never", GIT_ASKPASS="")
     try:
         r = subprocess.run(["git", "-c", "credential.helper=", "-c", "core.askPass=", "ls-remote",
@@ -820,6 +871,10 @@ def envoyer(depot, url=None, vu=None, maison=None, schemas=("https",)):
 
     if not os.path.isdir(os.path.join(depot, ".git")):
         return fin("refuse", "pas un dépôt de sauvegarde : `preparer --go` d'abord")
+    etrangeres = cles_locales_refusees(depot)
+    if etrangeres:
+        return fin("refuse", "la configuration locale du dépôt porte des réglages non admis (%s) : à retirer"
+                   % ", ".join(etrangeres))
     commit = _git(depot, "rev-parse", "--verify", "-q", "HEAD").stdout.strip()
     if not commit:
         return fin("rien", "aucune sauvegarde à envoyer")

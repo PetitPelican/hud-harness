@@ -130,6 +130,18 @@ class Antigravity(Atelier):
         p.start()
         self.addCleanup(p.stop)
 
+    def test_agy_hors_du_path_est_trouve_a_ses_places(self):
+        for place in ((".gemini", "bin"), (".local", "bin")):
+            d = os.path.join(self.t, *place)
+            os.makedirs(d)
+            f = os.path.join(d, "agy.exe" if os.name == "nt" else "agy")
+            open(f, "w").close()
+            os.chmod(f, 0o755)
+            with self.subTest(place), mock.patch.dict(os.environ, {
+                    "HOME": self.t, "USERPROFILE": self.t, "HARNAIS_AGY": "", "PATH": self.t + "-vide"}):
+                self.assertEqual(os.path.normcase(aligne.commande_agy()), os.path.normcase(f))
+            os.remove(f)
+
     def test_la_copie_en_retard_est_reposee(self):
         self.pose("0.1.0")
         self.assertIn("Antigravity", self.lance()[1])

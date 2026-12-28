@@ -131,7 +131,11 @@ JAMAIS = [":(exclude,glob)**/.env", ":(exclude,glob)**/.env.*",
           ":(exclude,glob)**/.claude/.briefing.lock",
           # le journal privé des opérations (règle de l'atelier) : en équipe,
           # `docs/` vit dans la mémoire, et la mémoire part sur GitHub.
-          ":(exclude,glob)**/operations.md", ":(exclude,glob)operations.md"]
+          ":(exclude,glob)**/operations.md", ":(exclude,glob)operations.md",
+          # Power BI : `cache.abf` est la copie binaire des DONNÉES importées, réécrite
+          # à chaque ouverture ; `localSettings.json` est propre au poste. Les deux
+          # exclusions types d'un projet PBIP (28/12/2026).
+          ":(exclude,glob,icase)**/*.abf", ":(exclude,glob,icase)**/.pbi/localSettings.json"]
 
 
 def sensibles_suivis(depot):

@@ -270,12 +270,17 @@ class DepotEntier(unittest.TestCase):
         ecrire(os.path.join(self.a, "agents/Expert A/.claude/settings.local.json"), "{}\n")
         ecrire(os.path.join(self.a, "agents/Expert A/.claude/.briefing.json"), "{}\n")
         ecrire(os.path.join(self.a, "agents/Expert A/.claude/.briefing.lock"), "1\n")
+        pbi = "assets/R.SemanticModel/.pbi/"
+        os.makedirs(os.path.join(self.a, pbi))
+        for f in ("cache.abf", "localSettings.json", "editorSettings.json"):
+            ecrire(os.path.join(self.a, pbi + f), "{}\n")
         ecrire(os.path.join(self.a, "brain/fact/societe.md"), "x\n")
         ba = self.tour(self.a, "Expert A")
         self.assertEqual((ba.envoyes, ba.accroc), (1, None), repr(ba))
         distant = self.au_distant()
         self.assertIn("brain/fact/societe.md", distant, "témoin : l'envoi a bien eu lieu")
-        for f in ("brain/local/registre.md", "piece.pdf", ".env", "agents/Expert A/.env.local",
+        self.assertIn(pbi + "editorSettings.json", distant, "témoin : le projet Power BI part")
+        for f in (pbi + "cache.abf", pbi + "localSettings.json", "brain/local/registre.md", "piece.pdf", ".env", "agents/Expert A/.env.local",
                   "agents/Expert A/.claude/settings.local.json",
                   "agents/Expert A/.claude/.briefing.json",
                   "agents/Expert A/.claude/.briefing.lock"):

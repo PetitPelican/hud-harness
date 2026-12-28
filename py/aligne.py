@@ -153,9 +153,16 @@ def sous_antigravity(entrees):
     return posee, str(modele["version"]), modele["installPath"]
 
 
+def commande_agy():
+    """La commande `agy` : imposée, sur le PATH, ou à l'une des places de son installateur."""
+    m = socle.maison()
+    places = [os.path.join(m, ".local", "bin"), os.path.join(m, ".gemini", "bin")]
+    return os.environ.get("HARNAIS_AGY") or shutil.which("agy") \
+        or shutil.which("agy", path=os.pathsep.join(places)) or "agy"
+
+
 def pose_antigravity(code):
-    agy = os.environ.get("HARNAIS_AGY") or shutil.which("agy") \
-        or os.path.join(socle.maison(), ".local", "bin", "agy")
+    agy = commande_agy()
     try:
         return subprocess.run([agy, "plugin", "install", code], stdin=subprocess.DEVNULL,
                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120).returncode == 0

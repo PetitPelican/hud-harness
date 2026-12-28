@@ -462,6 +462,67 @@ class Envoyer(Base):
         self.assertEqual(sauvegarde.envoyer(os.path.join(self.d, "nulle-part"), self.distant)["etat"], "refuse")
         self.assertTrue(self.distant_vide())
 
+    def detourne(self, ailleurs):
+        """Une configuration globale qui envoie `distant` ailleurs, posée comme git la lit."""
+        ecris(self.d, "gitconfig", '[url "%s"]\n\tinsteadOf = %s\n' % (
+            ailleurs.replace("\\", "/"), self.distant.replace("\\", "/")))
+        return os.path.join(self.d, "gitconfig")
+
+    def test_une_configuration_globale_ne_detourne_pas_l_envoi(self):
+        ailleurs = os.path.join(self.d, "ailleurs.git")
+        git("init", "-q", "--bare", "-b", "main", ailleurs)
+        f, url = self.detourne(ailleurs), self.distant.replace("\\", "/")
+        # Le fichier que git trouve de lui-même, par la maison : aucune variable GIT_* à écarter.
+        maison = os.path.join(self.d, "maison-git")
+        with open(f, encoding="utf-8") as h:
+            ecris(maison, ".gitconfig", h.read())
+        for env in ({"HOME": maison}, {"GIT_CONFIG_GLOBAL": f}, {"GIT_CONFIG_SYSTEM": f},
+                    {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "include.path", "GIT_CONFIG_VALUE_0": f}):
+            with self.subTest(list(env)[0]), mock.patch.dict(os.environ, env):
+                vu = subprocess.run(["git", "ls-remote", "--get-url", url], capture_output=True, text=True)
+                self.assertIn("ailleurs.git", vu.stdout, "TÉMOIN : sans la garde, git est bien détourné")
+                self.assertIn(self.envoie(vu=self.prep["arbre"], url=url)["etat"], ("ok", "rien"))
+        self.assertFalse(self.distant_vide())
+        self.assertNotEqual(subprocess.run(["git", "-C", ailleurs, "rev-parse", "--verify", "-q", "main"],
+                                           capture_output=True).returncode, 0, "rien n'est arrivé ailleurs")
+
+    def test_la_configuration_locale_est_une_liste_fermee(self):
+        reglages = os.path.join(self.depot, ".git", "config")
+        with open(reglages, "rb") as h:
+            sains = h.read()
+        for cle in ("url.x.insteadOf", "url.x.pushInsteadOf", "remote.origin.pushurl", "remote.autre.url",
+                    "http.proxy", "http.sslVerify", "remote.origin.proxy", "include.path", "core.sshCommand",
+                    "core.gitProxy", "core.worktree", "core.fsmonitor", "filter.x.clean", "extensions.worktreeConfig",
+                    "credential.https://github.com.helper", "push.followTags"):
+            with self.subTest(cle):
+                git("config", "--file", reglages, cle, "ailleurs")
+                r = self.envoie(vu=self.prep["arbre"])
+                self.assertEqual(r["etat"], "refuse", cle)
+                self.assertIn("non admis", r["raison"])
+                self.assertFalse(os.path.exists(os.path.join(self.depot, sauvegarde.JOURNAL_ENVOIS)),
+                                 "le journal ne se mêle pas à ce qui part")
+                with self.assertRaises(ValueError):
+                    sauvegarde.preparer(self.racine, self.depot, ["Alpha"], self.maison, go=True)
+            with open(reglages, "wb") as h:
+                h.write(sains)
+        self.assertTrue(self.distant_vide())
+        # TÉMOIN : ce que l'application règle passe.
+        git("-C", self.depot, "config", "--local", "--replace-all", "credential.helper", "")
+        git("-C", self.depot, "config", "--local", "--add", "credential.helper", "!false")
+        git("-C", self.depot, "config", "--local", "remote.origin.url", self.distant)
+        git("-C", self.depot, "config", "--local", "remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*")
+        r = self.envoie(vu=self.prep["arbre"])
+        self.assertEqual(r["etat"], "ok", r["raison"])
+
+    def test_l_identite_du_poste_ne_part_pas(self):
+        ecris(self.d, "gitconfig", "[user]\n\tname = Une Personne\n\temail = une@personne.invalid\n")
+        ecris(self.alpha, "brain/mind/todo.md", "# todo du jour\n")
+        with mock.patch.dict(os.environ, {"GIT_CONFIG_GLOBAL": os.path.join(self.d, "gitconfig"),
+                                          "GIT_AUTHOR_EMAIL": "une@personne.invalid"}):
+            sauvegarde.preparer(self.racine, self.depot, ["Alpha"], self.maison, go=True)
+        self.assertEqual(git("-C", self.depot, "log", "-1", "--format=%ae %ce"),
+                         "sauvegarde@harnais.invalid sauvegarde@harnais.invalid")
+
     def test_une_origine_reglee_qui_differe_est_refusee(self):
         git("-C", self.depot, "remote", "add", "origin", os.path.join(self.d, "ailleurs.git"))
         r = self.envoie(vu=self.prep["arbre"])
