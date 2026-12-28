@@ -1,25 +1,35 @@
 # -*- coding: utf-8 -*-
-"""LA SAUVEGARDE DE L'ATELIER — lot 1 : l'inventaire à blanc (22/12/2026).
+"""LA SAUVEGARDE DE L'ATELIER (22/12/2026, lot 2 le 27/12/2026).
 
 Mesuré le 22/12 sur un poste de 44 agents : 31 n'avaient aucune copie distante,
 et la mémoire du compte (`~/.claude/projects/*/memory`) n'était dans aucun git.
-La sauvegarde emportera, dans un dépôt privé, la forme et la mémoire de chaque
-agent ; ce lot dit seulement CE QU'ELLE EMPORTERAIT, sans rien écrire ni envoyer.
+La sauvegarde emporte, dans UN dépôt de sauvegarde, la forme et la mémoire des
+agents CHOISIS ; elle ne touche jamais aux dépôts des agents.
 
 Une liste blanche, pas une liste noire : un fichier hors de la liste ne part pas.
 Dans la liste, un fichier reste sur le poste, avec sa raison, s'il est un fichier
 de secrets, s'il porte une clé en clair (jugée par le coffre : la sorte et
-l'empreinte sont dites, jamais la valeur), s'il est trop gros ou binaire.
+l'empreinte sont dites, jamais la valeur), une mention que le poste interdit
+(`~/.claude/harnais-sauvegarde-mentions`, une par ligne, jamais redite), s'il est
+trop gros ou binaire.
 
     harnais sauvegarde inventaire [--racine R] [--json]
+    harnais sauvegarde preparer   --racine R --depot-local D --agents a,b [--go] [--json]
+    harnais sauvegarde restaurer  --depuis D --racine R [--agents a,b] [--go] [--json]
 
-Ce lot ne choisit pas les agents : le choix, agent par agent, vient au lot 2, et
-aucun agent ne partira sans avoir été choisi.
+`preparer` recopie les agents choisis dans le dépôt local et y fait un commit ;
+`restaurer` remet un dépôt de sauvegarde sur un poste. Les deux sont à blanc sans
+`--go`. Aucun agent ne part sans être nommé par `--agents` (le choix de l'humain,
+dans HUD). L'envoi vers un distant n'est pas ici : il attend la décision de
+l'humain sur la sortie des données.
 """
 import datetime
 import glob
 import json
 import os
+import re
+import shutil
+import subprocess
 import sys
 
 import coffre
@@ -33,7 +43,7 @@ DOSSIERS_AGENT = (".claude/agents", ".claude/skills", ".claude/commands", ".clau
                   ".claude/rules", "brain", "fact", "mind")
 LOCAUX_AGENT = (".claude/settings.local.json", "CLAUDE.local.md")
 
-FICHIERS_COMPTE = (".claude/CLAUDE.md", ".claude/settings.json")
+FICHIERS_COMPTE = (".claude/CLAUDE.md", ".claude/settings.json", ".claude/rechutes.md")
 DOSSIERS_COMPTE = (".claude/skills", ".claude/agents", ".claude/commands")
 LOCAUX_COMPTE = (".claude/settings.local.json",)
 
@@ -48,6 +58,24 @@ JAMAIS = [
 ]
 
 LOCAL = "réglages locaux : restent sur le poste"
+MENTION = "porte une mention que ce poste interdit de sauvegarder"
+MENTIONS = (".claude", "harnais-sauvegarde-mentions")
+MANIFESTE = "sauvegarde.json"
+COMPTE = "compte"
+# La mémoire automatique de Claude Code vit hors du dossier de l'agent
+# (`~/.claude/projects/<dossier encodé>/memory`) : elle part AVEC son agent, sous ce
+# préfixe, et revient à la place que lui donne le dossier où l'on restaure.
+AUTO = "memoire-auto"
+AUTO_ORPHELINE = "mémoire automatique d'un dossier qui n'est pas un agent de l'atelier : reste sur le poste"
+
+
+def encode(dossier):
+    """Le nom que Claude Code donne au dossier de projet d'un chemin."""
+    return re.sub(r"[^A-Za-z0-9]", "-", os.path.abspath(dossier))
+
+
+def memoire_auto(maison, dossier):
+    return os.path.join(maison, ".claude", "projects", encode(dossier), "memory")
 
 
 def _rel(base, p):
@@ -103,50 +131,88 @@ def _candidats(base, fichiers, dossiers, exclus):
     return vus
 
 
-def juge(base, p):
-    """`(fichier, None)` s'il part, `(None, raison)` s'il reste sur le poste."""
+def mentions(maison=None):
+    """Les mentions que ce poste interdit de sauvegarder, en motifs. Elles viennent d'un
+    réglage local, jamais du code : le paquet est public, la politique est celle du poste."""
+    p = os.path.join(maison or socle.maison(), *MENTIONS)
+    try:
+        with open(p, encoding="utf-8") as h:
+            lignes = h.read().splitlines()
+    except (OSError, UnicodeDecodeError):
+        return []
+    return [re.compile(r"(?<!\w)%s(?!\w)" % re.escape(x.strip()), re.IGNORECASE)
+            for x in lignes if x.strip() and not x.lstrip().startswith("#")]
+
+
+def _juge(base, p, motifs=()):
+    """`(fichier, None, octets)` s'il part, `(None, raison, None)` s'il reste sur le poste."""
     rel = _rel(base, p)
     if os.path.islink(p) or not _dedans(base, p):
-        return None, "lien vers un autre dossier : ne part pas"
+        return None, "lien vers un autre dossier : ne part pas", None
     if coffre.fichier_secret(rel):
-        return None, "fichier de secrets"
+        return None, "fichier de secrets", None
     try:
         taille = os.path.getsize(p)
     except OSError:
-        return None, "illisible"
+        return None, "illisible", None
     if taille > MAX_OCTETS:
-        return None, "trop gros (%d Ko, au plus %d Ko)" % (taille // 1024, MAX_OCTETS // 1024)
+        return None, "trop gros (%d Ko, au plus %d Ko)" % (taille // 1024, MAX_OCTETS // 1024), None
     try:
         with open(p, "rb") as h:
-            brut = h.read()
+            brut = h.read(MAX_OCTETS + 1)
     except OSError:
-        return None, "illisible"
+        return None, "illisible", None
+    if len(brut) > MAX_OCTETS:
+        return None, "trop gros (au plus %d Ko)" % (MAX_OCTETS // 1024), None
     if b"\x00" in brut:
-        return None, "binaire : pas une mémoire lisible"
+        return None, "binaire : pas une mémoire lisible", None
     try:
         texte = brut.decode("utf-8")
     except UnicodeDecodeError:
-        return None, "binaire : pas une mémoire lisible"
+        return None, "binaire : pas une mémoire lisible", None
+    if any(m.search(texte) for m in motifs):
+        return None, MENTION, None
     vues = coffre.cles(texte)
     if vues:
-        return None, "clé en clair : " + ", ".join("%s (empreinte %s)" % (s, e) for s, _, e in vues)
-    return {"chemin": rel, "octets": taille}, None
+        return None, "clé en clair : " + ", ".join("%s (empreinte %s)" % (s, e) for s, _, e in vues), None
+    return {"chemin": rel, "octets": len(brut)}, None, brut
 
 
-def _unite(nom, sorte, dossier, fichiers, dossiers, locaux, extra=()):
+def juge(base, p, motifs=()):
+    """`(fichier, None)` s'il part, `(None, raison)` s'il reste sur le poste."""
+    f, raison, _ = _juge(base, p, motifs)
+    return f, raison
+
+
+def _unite(nom, sorte, cle, dossier, fichiers, dossiers, locaux, motifs=(), auto=None):
     garde, exclus = [], []
-    for p in _candidats(dossier, fichiers, dossiers, exclus) + list(extra):
-        f, raison = juge(dossier, p)
-        if f:
-            garde.append(f)
-        else:
-            exclus.append({"chemin": _rel(dossier, p), "raison": raison})
+    sources = [("", dossier, _candidats(dossier, fichiers, dossiers, exclus))]
+    if auto and os.path.isdir(auto):
+        vus, ex = [], []
+        _parcours(auto, auto, vus, ex)
+        exclus += [{"chemin": AUTO + "/" + e["chemin"], "raison": e["raison"]} for e in ex]
+        sources.append((AUTO + "/", auto, vus))
+    for pre, base, vus in sources:
+        for p in vus:
+            f, raison = juge(base, p, motifs)
+            if f:
+                f["chemin"] = pre + f["chemin"]
+                garde.append(f)
+            else:
+                exclus.append({"chemin": pre + _rel(base, p), "raison": raison})
     for loc in locaux:
         if os.path.isfile(os.path.join(dossier, *loc.split("/"))):
             exclus.append({"chemin": loc, "raison": LOCAL})
     garde.sort(key=lambda f: f["chemin"])
-    return {"nom": nom, "sorte": sorte, "dossier": dossier, "fichiers": garde,
+    return {"nom": nom, "sorte": sorte, "cle": cle, "dossier": dossier, "auto": auto, "fichiers": garde,
             "exclus": exclus, "octets": sum(f["octets"] for f in garde)}
+
+
+def _source(u, chemin):
+    """(base, chemin absolu) d'un fichier retenu d'une unité."""
+    if u.get("auto") and chemin.startswith(AUTO + "/"):
+        return u["auto"], os.path.join(u["auto"], *chemin[len(AUTO) + 1:].split("/"))
+    return u["dossier"], os.path.join(u["dossier"], *chemin.split("/"))
 
 
 def _paquets(maison):
@@ -192,11 +258,17 @@ def _agents(racine):
 
 def inventaire(racine, maison=None):
     maison = maison or socle.maison()
-    unites = [_unite(nom, sorte, dossier, FICHIERS_AGENT, DOSSIERS_AGENT, LOCAUX_AGENT)
+    motifs = mentions(maison)
+    unites = [_unite(nom, sorte, _rel(racine, dossier), dossier, FICHIERS_AGENT, DOSSIERS_AGENT,
+                     LOCAUX_AGENT, motifs, memoire_auto(maison, dossier))
               for nom, sorte, dossier in _agents(racine)]
-    memoires = [os.path.relpath(m, maison).replace("\\", "/")
-                for m in sorted(glob.glob(os.path.join(maison, ".claude", "projects", "*", "memory")))]
-    compte = _unite("Compte", "compte", maison, FICHIERS_COMPTE, DOSSIERS_COMPTE + tuple(memoires), LOCAUX_COMPTE)
+    compte = _unite("Compte", "compte", COMPTE, maison, FICHIERS_COMPTE, DOSSIERS_COMPTE, LOCAUX_COMPTE, motifs)
+    # Une mémoire automatique sans agent (dossier d'essai, projet hors de l'atelier) ne part
+    # pas avec le compte : elle pourrait porter ce qu'un agent exclu a appris.
+    prises = {os.path.normcase(os.path.abspath(u["auto"])) for u in unites if u.get("auto")}
+    for m in sorted(glob.glob(os.path.join(maison, ".claude", "projects", "*", "memory"))):
+        if os.path.normcase(os.path.abspath(m)) not in prises:
+            compte["exclus"].append({"chemin": _rel(maison, m), "raison": AUTO_ORPHELINE})
     compte["paquets"] = _paquets(maison)
     unites.append(compte)
     return {
@@ -212,6 +284,184 @@ def inventaire(racine, maison=None):
     }
 
 
+# ── Lot 2 : le dépôt local de sauvegarde ───────────────────────────────────────
+
+def _prefixe(cle):
+    """Où une unité se range dans le dépôt : `compte/…` ou `atelier/<son chemin>/…`."""
+    return COMPTE if cle == COMPTE else "atelier/" + cle
+
+
+def _sur(rel):
+    """Un chemin relatif sans remontée ni racine : rien n'écrit hors de sa place."""
+    if not isinstance(rel, str) or not rel or "\\" in rel or rel.startswith("/") or ":" in rel:
+        return False
+    return all(x not in ("", ".", "..") for x in rel.split("/"))
+
+
+def _lis_manifeste(depot):
+    try:
+        with open(os.path.join(depot, MANIFESTE), encoding="utf-8") as h:
+            m = json.load(h)
+    except (OSError, ValueError):
+        return {"format": 1, "unites": {}}
+    if not isinstance(m, dict) or not isinstance(m.get("unites"), dict):
+        return {"format": 1, "unites": {}}
+    return m
+
+
+def _git(depot, *a):
+    return subprocess.run(["git", "-C", depot] + list(a), capture_output=True, text=True,
+                          encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL, timeout=120)
+
+
+def _identite(depot):
+    """L'identité git du poste si elle existe ; sinon une identité neutre, jamais devinée."""
+    if _git(depot, "config", "user.email").stdout.strip():
+        return []
+    return ["-c", "user.name=harnais sauvegarde", "-c", "user.email=sauvegarde@harnais.invalid"]
+
+
+def _ouvre_depot(depot):
+    """Le dépôt local existe et est un dépôt git ; le crée s'il est absent ou vide."""
+    if os.path.isdir(os.path.join(depot, ".git")):
+        return
+    if os.path.isdir(depot) and os.listdir(depot):
+        raise ValueError("le dossier de sauvegarde existe, n'est pas un dépôt git et n'est pas vide : %s" % depot)
+    os.makedirs(depot, exist_ok=True)
+    r = _git(depot, "init", "-q", "-b", "main")
+    if r.returncode:
+        raise ValueError("git init a échoué : %s" % r.stderr.strip())
+
+
+def _cles(agents):
+    return [x.strip().strip("/").replace("\\", "/") for x in (agents or "").split(",") if x.strip()]
+
+
+def preparer(racine, depot, choisis, maison=None, go=False):
+    """Recopie les unités choisies dans le dépôt local et y fait un commit (`go`), ou dit
+    ce qui serait fait. Une unité non choisie n'est ni lue ni retirée du dépôt."""
+    maison = maison or socle.maison()
+    depot = os.path.abspath(depot)
+    for interdit in (racine, maison and os.path.join(maison, ".claude")):
+        if interdit and _dedans(interdit, depot):
+            raise ValueError("le dépôt de sauvegarde ne peut pas être dans %s" % interdit)
+    out = {"format": 1, "depot": depot, "go": bool(go), "unites": [], "inconnus": [],
+           "commit": None, "rien_de_neuf": True, "rien_coche": not choisis}
+    if not choisis:
+        return out
+    inv = inventaire(racine, maison)
+    par_cle = {u["cle"]: u for u in inv["unites"]}
+    out["inconnus"] = [c for c in choisis if c not in par_cle]
+    motifs = mentions(maison)
+    ancien = _lis_manifeste(depot)
+    neuf = {"format": 1, "unites": dict(ancien["unites"]), "paquets": ancien.get("paquets", [])}
+    a_ecrire, a_retirer = [], []
+    for cle in [c for c in choisis if c in par_cle]:
+        u = par_cle[cle]
+        pre = _prefixe(cle)
+        retenus, ecartes = [], [{"chemin": e["chemin"], "motif": e["raison"]} for e in u["exclus"]]
+        for f in u["fichiers"]:
+            # Rejugé au moment d'écrire : ce qui part est l'octet jugé, pas un fichier changé depuis.
+            g, raison, brut = _juge(*_source(u, f["chemin"]), motifs=motifs)
+            if g:
+                retenus.append(f["chemin"])
+                a_ecrire.append((pre + "/" + f["chemin"], brut))
+            else:
+                ecartes.append({"chemin": f["chemin"], "motif": raison})
+        avant = (ancien["unites"].get(cle) or {}).get("fichiers") or []
+        retires = sorted(set(x for x in avant if _sur(x)) - set(retenus))
+        a_retirer += [pre + "/" + x for x in retires]
+        neuf["unites"][cle] = {"nom": u["nom"], "sorte": u["sorte"], "fichiers": retenus}
+        if cle == COMPTE:
+            neuf["paquets"] = u.get("paquets", [])
+        out["unites"].append({"cle": cle, "nom": u["nom"], "sorte": u["sorte"], "retenus": retenus,
+                              "ecartes": ecartes, "retires": retires})
+    if not go:
+        out["rien_de_neuf"] = None   # à blanc : on ne le sait qu'en écrivant
+        return out
+    _ouvre_depot(depot)
+    for rel, brut in a_ecrire:
+        p = os.path.join(depot, *rel.split("/"))
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p, "wb") as h:
+            h.write(brut)
+    for rel in a_retirer:
+        p = os.path.join(depot, *rel.split("/"))
+        if os.path.isfile(p) and _dedans(depot, p):
+            os.remove(p)
+    with open(os.path.join(depot, MANIFESTE), "w", encoding="utf-8", newline="\n") as h:
+        json.dump(neuf, h, ensure_ascii=False, indent=1, sort_keys=True)
+        h.write("\n")
+    r = _git(depot, "add", "-A")
+    if r.returncode:
+        raise ValueError("git add a échoué : %s" % r.stderr.strip())
+    if not _git(depot, "status", "--porcelain").stdout.strip():
+        return out
+    quand = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
+    noms = ", ".join(x["nom"] for x in out["unites"])
+    r = _git(depot, *(_identite(depot) + ["commit", "-q", "-m", "Sauvegarde du %s : %s" % (quand, noms)]))
+    if r.returncode:
+        raise ValueError("git commit a échoué : %s" % (r.stderr.strip() or r.stdout.strip()))
+    out["commit"] = _git(depot, "rev-parse", "HEAD").stdout.strip()
+    out["rien_de_neuf"] = False
+    return out
+
+
+def restaurer(depot, racine, choisis=None, maison=None, go=False):
+    """Remet un dépôt de sauvegarde sur ce poste. Un fichier absent est créé ; un fichier qui
+    diffère est montré, et avec `go` remplacé APRÈS une copie de l'existant à côté de lui."""
+    maison = maison or socle.maison()
+    m = _lis_manifeste(depot)
+    if not m["unites"]:
+        raise ValueError("pas de sauvegarde lisible dans %s (%s absent ou vide)" % (depot, MANIFESTE))
+    cles = choisis or sorted(m["unites"])
+    out = {"format": 1, "depot": os.path.abspath(depot), "go": bool(go), "unites": [],
+           "inconnus": [c for c in cles if c not in m["unites"]]}
+    tampon = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+    for cle in [c for c in cles if c in m["unites"]]:
+        u = m["unites"][cle]
+        if cle != COMPTE and not _sur(cle):
+            out["unites"].append({"cle": cle, "nom": u.get("nom"), "refuse": "chemin d'unité refusé"})
+            continue
+        base = maison if cle == COMPTE else os.path.join(racine, *cle.split("/"))
+        r = {"cle": cle, "nom": u.get("nom"), "a_creer": [], "identiques": 0, "differents": [],
+             "refuses": [], "ecrits": [], "copies_avant": []}
+        for rel in u.get("fichiers") or []:
+            if not _sur(rel):
+                r["refuses"].append(str(rel))
+                continue
+            src = os.path.join(depot, *(_prefixe(cle) + "/" + rel).split("/"))
+            if cle != COMPTE and rel.startswith(AUTO + "/"):
+                dst = os.path.join(memoire_auto(maison, base), *rel[len(AUTO) + 1:].split("/"))
+            else:
+                dst = os.path.join(base, *rel.split("/"))
+            try:
+                with open(src, "rb") as h:
+                    brut = h.read()
+            except OSError:
+                r["refuses"].append(rel)
+                continue
+            if os.path.isfile(dst):
+                with open(dst, "rb") as h:
+                    if h.read() == brut:
+                        r["identiques"] += 1
+                        continue
+                r["differents"].append(rel)
+            else:
+                r["a_creer"].append(rel)
+            if go:
+                if os.path.isfile(dst):
+                    copie = dst + ".avant-restauration-" + tampon
+                    shutil.copy2(dst, copie)
+                    r["copies_avant"].append(rel + ".avant-restauration-" + tampon)
+                os.makedirs(os.path.dirname(dst), exist_ok=True)
+                with open(dst, "wb") as h:
+                    h.write(brut)
+                r["ecrits"].append(rel)
+        out["unites"].append(r)
+    return out
+
+
 def _ko(n):
     return "%d Ko" % max(1, round(n / 1024)) if n else "0 Ko"
 
@@ -222,7 +472,8 @@ def terminal(inv):
     print("%d unités, %d fichiers, %s ; %d restent sur le poste. Rien n'est écrit ni envoyé.\n"
           % (t["unites"], t["fichiers"], _ko(t["octets"]), t["exclus"]))
     for u in inv["unites"]:
-        print("%-28s %-7s %4d fichiers  %8s" % (u["nom"], u["sorte"], len(u["fichiers"]), _ko(u["octets"])))
+        print("%-28s %-7s %4d fichiers  %8s   [%s]" % (u["nom"], u["sorte"], len(u["fichiers"]),
+                                                     _ko(u["octets"]), u["cle"]))
         for e in u["exclus"]:
             print("    reste : %s — %s" % (e["chemin"], e["raison"]))
     print("\nJamais emportés :")
@@ -230,16 +481,58 @@ def terminal(inv):
         print("  - " + j)
 
 
+def _terminal_preparer(r):
+    if r["rien_coche"]:
+        print("aucun agent choisi : rien à sauvegarder")
+        return
+    for u in r["unites"]:
+        print("%-28s %4d fichiers, %d écartés, %d retirés" % (u["nom"], len(u["retenus"]), len(u["ecartes"]),
+                                                              len(u["retires"])))
+        for e in u["ecartes"]:
+            print("    écarté : %s — %s" % (e["chemin"], e["motif"]))
+    for c in r["inconnus"]:
+        print("inconnu : %s" % c)
+    if not r["go"]:
+        print("à blanc : rien d'écrit — `--go` pour écrire dans %s" % r["depot"])
+    elif r["commit"]:
+        print("commit %s dans %s" % (r["commit"][:12], r["depot"]))
+    else:
+        print("rien de neuf depuis la dernière sauvegarde")
+
+
+def _terminal_restaurer(r):
+    for u in r["unites"]:
+        if "refuse" in u:
+            print("%-28s refusé : %s" % (u["nom"], u["refuse"]))
+            continue
+        print("%-28s %d à créer, %d identiques, %d différents%s" % (
+            u["nom"], len(u["a_creer"]), u["identiques"], len(u["differents"]),
+            (", %d refusés" % len(u["refuses"])) if u["refuses"] else ""))
+        for x in u["differents"]:
+            print("    diffère : %s" % x)
+    for c in r["inconnus"]:
+        print("absent de la sauvegarde : %s" % c)
+    if not r["go"]:
+        print("à blanc : rien d'écrit — `--go` pour écrire (l'existant qui diffère est copié à côté avant)")
+
+
+AIDE = (
+    "harnais sauvegarde inventaire [--racine R] [--json]\n"
+    "harnais sauvegarde preparer   --racine R --depot-local D --agents a,b [--go] [--json]\n"
+    "harnais sauvegarde restaurer  --depuis D --racine R [--agents a,b] [--go] [--json]\n\n"
+    "inventaire : ce que la sauvegarde emporterait, agent par agent, et ce qui reste sur le\n"
+    "poste avec sa raison. preparer : recopie les agents nommés (leur clé, dite par\n"
+    "l'inventaire ; `compte` pour le compte) dans le dépôt local et y fait un commit.\n"
+    "restaurer : remet une sauvegarde sur ce poste. À blanc sans --go. Rien n'est envoyé.\n")
+
+
 def main(args):
     if not args or "-h" in args or "--help" in args:
-        sys.stdout.write(
-            "harnais sauvegarde inventaire [--racine R] [--json]\n\n"
-            "Ce que la sauvegarde de l'atelier emporterait : la forme et la mémoire de chaque\n"
-            "agent et du compte, fichier par fichier, et ce qui reste sur le poste avec sa\n"
-            "raison. À blanc : rien n'est écrit, rien n'est envoyé.\n")
+        sys.stdout.write(AIDE)
         return 0 if args else 2
-    if args[0] != "inventaire":
-        sys.stderr.write("harnais sauvegarde : verbe inconnu « %s » (seul « inventaire » existe)\n" % args[0])
+    verbe = args[0]
+    if verbe not in ("inventaire", "preparer", "restaurer"):
+        sys.stderr.write("harnais sauvegarde : verbe inconnu « %s » (inventaire, preparer, restaurer)\n" % verbe)
         return 2
     import vue
     racine = vue.valeur(args, "--racine")
@@ -247,9 +540,34 @@ def main(args):
     if not vue.est_dir(racine):
         sys.stderr.write("harnais sauvegarde : racine introuvable : %s\n" % racine)
         return 2
-    inv = inventaire(racine)
-    if "--json" in args:
-        sys.stdout.write(json.dumps(inv, ensure_ascii=True) + "\n")
+    en_json, go = "--json" in args, "--go" in args
+    try:
+        if verbe == "inventaire":
+            r = inventaire(racine)
+            montre = terminal
+        elif verbe == "preparer":
+            depot, agents = vue.valeur(args, "--depot-local"), vue.valeur(args, "--agents")
+            if not depot or agents is None:
+                sys.stderr.write("harnais sauvegarde preparer : --depot-local et --agents sont requis\n")
+                return 2
+            r = preparer(racine, vue.developpe(depot), _cles(agents), go=go)
+            montre = _terminal_preparer
+        else:
+            depot = vue.valeur(args, "--depuis")
+            if not depot or not vue.est_dir(vue.developpe(depot)):
+                sys.stderr.write("harnais sauvegarde restaurer : --depuis <dépôt de sauvegarde> est requis\n")
+                return 2
+            agents = vue.valeur(args, "--agents")
+            r = restaurer(vue.developpe(depot), racine, _cles(agents) or None, go=go)
+            montre = _terminal_restaurer
+    except (ValueError, OSError, subprocess.SubprocessError) as e:
+        if en_json:
+            sys.stdout.write(json.dumps({"format": 1, "erreur": str(e)}, ensure_ascii=True) + "\n")
+        else:
+            sys.stderr.write("harnais sauvegarde %s : %s\n" % (verbe, e))
+        return 1
+    if en_json:
+        sys.stdout.write(json.dumps(r, ensure_ascii=True) + "\n")
     else:
-        terminal(inv)
+        montre(r)
     return 0

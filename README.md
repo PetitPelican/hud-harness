@@ -498,7 +498,7 @@ casse un usage existant monte le premier chiffre.
   Retirer le marché désinstalle aussi le paquet : c'est `install` qui le repose,
   `update` ne trouverait plus rien à mettre à jour (corrigé en 1.1.0).
 
-## Ce qu'une sauvegarde emporterait (1.1.0)
+## La sauvegarde de l'atelier (1.1.0, puis 1.2.0)
 
     harnais sauvegarde inventaire [--racine DOSSIER] [--json]
 
@@ -509,15 +509,30 @@ qu'elle emporterait. Strictement à blanc : rien n'est écrit, rien ne part.
   (`CLAUDE.md`, `AGENTS.md`, `.claude/settings.json`, ses agents, savoir-faire,
   commandes, crochets et règles, `brain/`, `fact/`, `mind/`, `docs/decisions.md`),
   de chaque équipe, et du compte (`~/.claude/CLAUDE.md`, ses réglages, ses
-  savoir-faire, la mémoire automatique de chaque projet).
+  savoir-faire, `rechutes.md`). La mémoire automatique d'un agent part avec lui
+  (`memoire-auto/`) ; celle d'un dossier qui n'est pas un agent reste sur le poste.
 - **Ce qui reste sur le poste, raison dite** : un fichier de secrets, un fichier qui
   porte une clé aux formes que le coffre connaît, plus de 1 Mo, binaire, un lien
   vers un autre dossier (noté une fois, jamais suivi), les réglages locaux.
 - **Jamais emportés** : les transcriptions des conversations, le code (il a son
   dépôt), les caches.
 
-HUD en fait un onglet « Sauvegarde ». La copie vers un dépôt privé viendra
-ensuite, agent par agent, sur le choix de l'humain.
+HUD en fait un onglet « Sauvegarde ».
+
+    harnais sauvegarde preparer  --racine R --depot-local D --agents a,b [--go] [--json]
+    harnais sauvegarde restaurer --depuis D --racine R [--agents a,b] [--go] [--json]
+
+`preparer` recopie les agents NOMMÉS (leur clé, dite par l'inventaire ; `compte`
+pour le compte) dans un dépôt git local et y fait un commit daté. Un fichier est
+rejugé au moment d'être écrit ; un fichier disparu est retiré ; un agent non nommé
+n'est ni lu ni retiré. `restaurer` remet une sauvegarde sur un poste : un fichier
+absent est créé, un fichier qui diffère est montré, et avec `--go` remplacé après
+une copie de l'existant à côté de lui. Les deux sont à blanc sans `--go`. Rien
+n'est envoyé : le dépôt distant et la connexion sont l'affaire de l'application.
+
+Une mention que le poste interdit de sauvegarder (une politique d'entreprise, par
+exemple) se liste dans `~/.claude/harnais-sauvegarde-mentions`, une par ligne : un
+fichier qui la porte reste sur le poste, et la mention n'est jamais redite.
 
 ## Pas de bricolage iOS (1.0.14)
 

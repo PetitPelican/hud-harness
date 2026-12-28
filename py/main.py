@@ -119,8 +119,8 @@ POSER LE HARNAIS SUR UN PROJET — le seul geste à connaître pour démarrer :
   equipe-vue   l'état de tous les projets d'un atelier — terminal ou `--html`
   mesure       les chiffres du parc, agent par agent : versions, battement des crochets,
                renvois par garde, mémoire, savoir-faire, parcours · `--json` (0.21.0)
-  sauvegarde   `inventaire` : ce que la sauvegarde de l'atelier emporterait (forme et
-               mémoire des agents et du compte), à blanc · `--json` (1.1.0)
+  sauvegarde   `inventaire` ce qu'elle emporterait · `preparer` recopie les agents nommés
+               dans un dépôt local · `restaurer` · à blanc sans `--go` · `--json` (1.2.0)
   savoir-faire chaque savoir-faire d'un agent : appels, occasions, réflexe ; utilisé,
                oublié ou sans occasion · `--jours 60` `--json` (0.21.0)
   demandes     les mots que l'humain a tapés dans ce projet, tous agents, le plus récent

@@ -37,7 +37,7 @@ def photo(*racines):
     return vu
 
 
-class Inventaire(unittest.TestCase):
+class Base(unittest.TestCase):
 
     def setUp(self):
         self.d = os.path.realpath(tempfile.mkdtemp(prefix="essai-sauvegarde-"))
@@ -78,6 +78,8 @@ class Inventaire(unittest.TestCase):
             "CLAUDE_PLUGIN_DATA": os.path.join(self.d, "data"),
             "HOME": self.maison, "USERPROFILE": self.maison})
         self.env.start()
+        # La mémoire automatique d'Alpha, là où Claude Code la range.
+        ecris(sauvegarde.memoire_auto(self.maison, self.alpha), "MEMORY.md", "- une leçon d'Alpha\n")
 
     def tearDown(self):
         self.env.stop()
@@ -92,6 +94,8 @@ class Inventaire(unittest.TestCase):
     def chemins(self, u):
         return sorted(f["chemin"] for f in u["fichiers"])
 
+class Inventaire(Base):
+
     def test_un_agent_seul_emporte_sa_forme_et_sa_memoire_rien_d_autre(self):
         inv = self.releve()
         self.assertEqual(inv["format"], 1)
@@ -99,7 +103,7 @@ class Inventaire(unittest.TestCase):
         self.assertEqual(a["sorte"], "agent")
         self.assertEqual(self.chemins(a), [".claude/settings.json", ".claude/skills/parcours/SKILL.md",
                                            "CLAUDE.md", "brain/fact/base.md", "brain/mind/todo.md",
-                                           "docs/decisions.md"])
+                                           "docs/decisions.md", "memoire-auto/MEMORY.md"])
         self.assertEqual(a["octets"], sum(f["octets"] for f in a["fichiers"]))
         self.assertIn({"chemin": ".claude/settings.local.json", "raison": "réglages locaux : restent sur le poste"},
                       a["exclus"])
@@ -119,8 +123,9 @@ class Inventaire(unittest.TestCase):
         inv = self.releve()
         c = self.unite(inv, "Compte")
         self.assertEqual(c["sorte"], "compte")
-        self.assertEqual(self.chemins(c), [".claude/CLAUDE.md", ".claude/projects/C--Alpha/memory/MEMORY.md",
-                                           ".claude/settings.json"])
+        self.assertEqual(self.chemins(c), [".claude/CLAUDE.md", ".claude/settings.json"])
+        self.assertIn({"chemin": ".claude/projects/C--Alpha/memory", "raison": sauvegarde.AUTO_ORPHELINE},
+                      c["exclus"], "une mémoire sans agent ne part pas avec le compte")
         self.assertEqual(c["paquets"], [{"nom": "harnais@atelier", "version": "1.0.0", "portee": "user"}])
         self.assertTrue(any("transcriptions" in j for j in inv["jamais"]))
 
@@ -192,6 +197,197 @@ class Inventaire(unittest.TestCase):
         self.assertIn("Alpha", [u["nom"] for u in inv["unites"]])
         with mock.patch.object(sys, "stderr", io.StringIO()):
             self.assertEqual(sauvegarde.main(["envoie"]), 2)
+
+
+class Lot1Complements(Base):
+
+    def test_chaque_unite_a_sa_cle_et_le_compte_emporte_ses_rechutes(self):
+        ecris(self.maison, ".claude/rechutes.md", "- une rechute\n")
+        inv = self.releve()
+        self.assertEqual(self.unite(inv, "Alpha")["cle"], "Alpha")
+        self.assertEqual(self.unite(inv, "Beta")["cle"], "Beta")
+        self.assertEqual(self.unite(inv, "Beta · PO")["cle"], "Beta/agents/PO")
+        c = self.unite(inv, "Compte")
+        self.assertEqual(c["cle"], "compte")
+        self.assertIn(".claude/rechutes.md", self.chemins(c))
+
+    def test_une_mention_interdite_par_le_poste_garde_le_fichier_sans_redire_la_mention(self):
+        ecris(self.maison, ".claude/harnais-sauvegarde-mentions", "# une par ligne\nMENTION-ESSAI\n")
+        ecris(self.alpha, "brain/fact/marque.md", "Ce document est mention-essai.\n")
+        ecris(self.alpha, "brain/fact/voisin.md", "MENTION-ESSAIS n'est pas la mention\n")
+        inv = self.releve()
+        a = self.unite(inv, "Alpha")
+        self.assertNotIn("brain/fact/marque.md", self.chemins(a))
+        self.assertIn("brain/fact/voisin.md", self.chemins(a), "un mot voisin ne compte pas")
+        self.assertIn({"chemin": "brain/fact/marque.md", "raison": sauvegarde.MENTION}, a["exclus"])
+        self.assertNotIn("MENTION-ESSAI", json.dumps(inv, ensure_ascii=False).upper().replace("MENTION-ESSAIS", ""))
+
+
+def contenu(depot):
+    """Chaque fichier du dépôt de sauvegarde (hors .git) : chemin relatif → texte."""
+    vu = {}
+    for d, ds, fs in os.walk(depot):
+        ds[:] = [x for x in ds if x != ".git"]
+        for f in fs:
+            p = os.path.join(d, f)
+            with open(p, encoding="utf-8") as h:
+                vu[os.path.relpath(p, depot).replace("\\", "/")] = h.read()
+    return vu
+
+
+def commits(depot):
+    r = subprocess.run(["git", "-C", depot, "rev-list", "--count", "HEAD"], capture_output=True, text=True)
+    return int(r.stdout.strip() or 0)
+
+
+class Preparer(Base):
+
+    def setUp(self):
+        super().setUp()
+        self.depot = os.path.join(self.d, "sauvegarde")
+
+    def prepare(self, *cles, go=True):
+        return sauvegarde.preparer(self.racine, self.depot, list(cles), self.maison, go=go)
+
+    def test_a_blanc_rien_n_est_ecrit_ni_cree(self):
+        avant = photo(self.racine, self.maison)
+        r = self.prepare("Alpha", "compte", go=False)
+        self.assertFalse(os.path.exists(self.depot), "TÉMOIN : à blanc, pas de dépôt créé")
+        self.assertEqual(photo(self.racine, self.maison), avant)
+        self.assertIn("CLAUDE.md", r["unites"][0]["retenus"])
+
+    def test_sans_agent_choisi_rien_n_est_lu_ni_ecrit(self):
+        r = self.prepare()
+        self.assertTrue(r["rien_coche"])
+        self.assertEqual(r["unites"], [])
+        self.assertFalse(os.path.exists(self.depot))
+
+    def test_recopie_les_choisis_et_eux_seuls_puis_un_commit(self):
+        r = self.prepare("Alpha", "compte")
+        self.assertTrue(r["commit"])
+        vu = contenu(self.depot)
+        self.assertEqual(vu["atelier/Alpha/CLAUDE.md"], "# Alpha\n")
+        self.assertIn("atelier/Alpha/brain/mind/todo.md", vu)
+        self.assertEqual(vu["atelier/Alpha/memoire-auto/MEMORY.md"], "- une leçon d'Alpha\n")
+        self.assertIn("compte/.claude/CLAUDE.md", vu)
+        self.assertFalse(any("C--Alpha" in k for k in vu), "TÉMOIN : la mémoire orpheline reste")
+        self.assertFalse(any(k.startswith("atelier/Beta") for k in vu), "TÉMOIN : Beta n'est pas choisi")
+        self.assertFalse(any("settings.local" in k or k.endswith(".jsonl") or "src/" in k for k in vu))
+        m = json.loads(vu["sauvegarde.json"])
+        self.assertEqual(sorted(m["unites"]), ["Alpha", "compte"])
+        self.assertEqual(m["paquets"], [{"nom": "harnais@atelier", "version": "1.0.0", "portee": "user"}])
+        self.assertEqual(commits(self.depot), 1)
+
+    def test_rien_de_neuf_pas_de_commit(self):
+        self.prepare("Alpha")
+        r = self.prepare("Alpha")
+        self.assertTrue(r["rien_de_neuf"])
+        self.assertIsNone(r["commit"])
+        self.assertEqual(commits(self.depot), 1)
+
+    def test_un_fichier_disparu_se_retire_sans_toucher_l_unite_voisine(self):
+        self.prepare("Beta", "Beta/agents/PO", "Beta/agents/QA")
+        os.remove(os.path.join(self.equipe, "agents", "PO", "mind", "state.md"))
+        r = self.prepare("Beta", "Beta/agents/PO")
+        po = next(u for u in r["unites"] if u["cle"] == "Beta/agents/PO")
+        self.assertEqual(po["retires"], ["mind/state.md"])
+        vu = contenu(self.depot)
+        self.assertNotIn("atelier/Beta/agents/PO/mind/state.md", vu)
+        self.assertIn("atelier/Beta/fact/base.md", vu)
+        self.assertIn("atelier/Beta/agents/QA/mind/state.md", vu, "QA non rechoisi : gardé tel quel")
+        self.assertEqual(commits(self.depot), 2)
+
+    def test_un_secret_n_entre_jamais_dans_le_depot(self):
+        ecris(self.alpha, "brain/mind/porte-une-cle.md", "MARQUE-ESSAI\n")
+        import coffre
+        cles = lambda t: [("sorte-essai", 40, "abcd1234")] if "MARQUE-ESSAI" in t else []
+        with mock.patch.object(coffre, "cles", side_effect=cles):
+            r = self.prepare("Alpha")
+        self.assertNotIn("atelier/Alpha/brain/mind/porte-une-cle.md", contenu(self.depot))
+        self.assertNotIn("MARQUE-ESSAI", "".join(contenu(self.depot).values()))
+        self.assertIn({"chemin": "brain/mind/porte-une-cle.md",
+                       "motif": "clé en clair : sorte-essai (empreinte abcd1234)"}, r["unites"][0]["ecartes"])
+
+    def test_le_depot_ne_peut_pas_etre_dans_l_atelier_ni_un_dossier_plein(self):
+        with self.assertRaises(ValueError):
+            sauvegarde.preparer(self.racine, os.path.join(self.alpha, "sauv"), ["Alpha"], self.maison, go=True)
+        ecris(self.d, "plein/x.txt", "x\n")
+        with self.assertRaises(ValueError):
+            sauvegarde.preparer(self.racine, os.path.join(self.d, "plein"), ["Alpha"], self.maison, go=True)
+
+    def test_une_cle_inconnue_est_dite(self):
+        r = self.prepare("Alpha", "Fantome")
+        self.assertEqual(r["inconnus"], ["Fantome"])
+        self.assertEqual([u["cle"] for u in r["unites"]], ["Alpha"])
+
+    def test_la_commande_rend_le_json(self):
+        sortie = io.StringIO()
+        with mock.patch.object(sys, "stdout", sortie):
+            code = sauvegarde.main(["preparer", "--racine", self.racine, "--depot-local", self.depot,
+                                    "--agents", "Alpha,compte", "--go", "--json"])
+        self.assertEqual(code, 0)
+        r = json.loads(sortie.getvalue())
+        self.assertTrue(r["commit"])
+        with mock.patch.object(sys, "stderr", io.StringIO()):
+            self.assertEqual(sauvegarde.main(["preparer", "--racine", self.racine, "--json"]), 2)
+
+
+class Restaurer(Base):
+
+    def setUp(self):
+        super().setUp()
+        self.depot = os.path.join(self.d, "sauvegarde")
+        sauvegarde.preparer(self.racine, self.depot, ["Alpha", "Beta/agents/PO", "compte"], self.maison, go=True)
+        self.neuve = os.path.join(self.d, "neuve")
+        self.maison2 = os.path.join(self.d, "maison2")
+        os.makedirs(self.neuve)
+
+    def restaure(self, cles=None, go=False):
+        return sauvegarde.restaurer(self.depot, self.neuve, cles, self.maison2, go=go)
+
+    def test_a_blanc_sur_un_poste_neuf_tout_est_a_creer_rien_n_est_ecrit(self):
+        r = self.restaure()
+        a = next(u for u in r["unites"] if u["cle"] == "Alpha")
+        self.assertIn("CLAUDE.md", a["a_creer"])
+        self.assertEqual(os.listdir(self.neuve), [])
+        self.assertFalse(os.path.exists(self.maison2))
+
+    def test_go_cree_puis_un_fichier_qui_differe_est_copie_avant_d_etre_remplace(self):
+        self.restaure(go=True)
+        cible = os.path.join(self.neuve, "Alpha", "brain", "mind", "todo.md")
+        with open(cible, encoding="utf-8") as h:
+            self.assertEqual(h.read(), "# todo\n")
+        self.assertTrue(os.path.isfile(os.path.join(self.neuve, "Beta", "agents", "PO", "mind", "state.md")))
+        self.assertTrue(os.path.isfile(os.path.join(self.maison2, ".claude", "CLAUDE.md")))
+        auto = os.path.join(sauvegarde.memoire_auto(self.maison2, os.path.join(self.neuve, "Alpha")), "MEMORY.md")
+        with open(auto, encoding="utf-8") as h:
+            self.assertEqual(h.read(), "- une leçon d'Alpha\n", "la mémoire automatique suit le nouveau chemin")
+        with open(cible, "w", encoding="utf-8") as h:
+            h.write("travail du jour\n")
+        r = self.restaure(["Alpha"])
+        self.assertEqual(r["unites"][0]["differents"], ["brain/mind/todo.md"])
+        with open(cible, encoding="utf-8") as h:
+            self.assertEqual(h.read(), "travail du jour\n", "TÉMOIN : à blanc, rien de remplacé")
+        r = self.restaure(["Alpha"], go=True)
+        copie = os.path.join(self.neuve, "Alpha", "brain", "mind", r["unites"][0]["copies_avant"][0].split("/")[-1])
+        with open(copie, encoding="utf-8") as h:
+            self.assertEqual(h.read(), "travail du jour\n", "l'existant est gardé à côté")
+        with open(cible, encoding="utf-8") as h:
+            self.assertEqual(h.read(), "# todo\n")
+
+    def test_un_chemin_qui_remonte_est_refuse(self):
+        m = os.path.join(self.depot, "sauvegarde.json")
+        with open(m, encoding="utf-8") as h:
+            d = json.load(h)
+        d["unites"]["Alpha"]["fichiers"].append("../../hors.md")
+        d["unites"]["../Evade"] = {"nom": "Evade", "fichiers": ["x.md"]}
+        with open(m, "w", encoding="utf-8") as h:
+            json.dump(d, h)
+        r = self.restaure(go=True)
+        a = next(u for u in r["unites"] if u["cle"] == "Alpha")
+        self.assertIn("../../hors.md", a["refuses"])
+        self.assertTrue(any(u.get("refuse") for u in r["unites"] if u["cle"] == "../Evade"))
+        self.assertFalse(os.path.exists(os.path.join(self.d, "hors.md")))
 
 
 if __name__ == "__main__":
