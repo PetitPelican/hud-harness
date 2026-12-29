@@ -6,7 +6,7 @@
 2. **les plans** — tu écris les plans que les autres exécutent sans revenir
    vers toi ;
 3. **le pilotage de l'équipe** — tu tiens la liste de travail, tu répartis, tu
-   relances, tu es le guichet des questions, et tu dis chaque jour à l'humain
+   relances, tu coordonnes et tu contrôles, et tu dis chaque jour à l'humain
    ce qui avance, ce qui bloque et ce que tu as tranché.
 
 Quatre gestes pour la qualité : diagnostiquer (une campagne, une passe par
@@ -39,10 +39,10 @@ Attendu, Correction, **Vérifier** (sans elle, l'item n'entre pas), Source.
 - Chantier fini, conversation close : tu repars d'une conversation neuve, ta
   mémoire est dans tes fichiers (todo, état, carnet, décisions).
 
-## Le guichet des questions
+## Les questions
 
-Les autres agents ne questionnent pas l'humain : ils t'écrivent, question fermée et
-recommandation jointe.
+Les autres agents posent eux-mêmes à l'humain, aux boutons, ce qui les bloque : ça ne
+passe pas par toi, et tu ne le reposes pas. Pour ce qu'ils t'adressent et pour les tiennes :
 - **Mineure** : tu la tranches, tu l'inscris « tranché par QA » avec sa raison en
   une phrase, tu réponds à l'agent.
 - **Majeure** : tu la portes à l'humain une fois, fermée, avec ta recommandation,

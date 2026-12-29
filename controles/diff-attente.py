@@ -431,7 +431,7 @@ TOUTES = {"B1-code-sans-todo","B5-carnet",
 # échouer un contrôle qui, par ailleurs, mesure bien. On les DÉCLARE donc :
 # « pas mesuré » n'est ni « bon » ni « mauvais », et les trois se ressemblent en
 # sortie.
-SANS_BANC = {"B4-cible", "B12-contredit", "B14-notion", "B15-synchro"}  # B14 : controles/notion.sh · B15 : controles/synchro.sh
+SANS_BANC = {"B4-cible", "B12-contredit", "B15-synchro"}  # B15 : controles/synchro.sh
 manque = TOUTES - vues
 if manque:
     ecarts.append("GARDES JAMAIS ATTEINTES, donc jamais comparées : "
@@ -454,7 +454,6 @@ AILLEURS = {
     "B22-etat-a-la-cloture": ("tests/test_etat.py", "def test_B22_la_cloture_sans_etat_renvoie_une_fois_par_session"),
     "B25-boite": ("tests/test_boite.py", "def test_un_message_arrive_pendant_le_tour_est_remis_a_la_fin"),
     "B24-file-hud": ("tests/test_file_hud.py", "def test_toute_fin_de_tour_dit_ce_qui_reste_une_fois_par_tour"),
-    "B23-neuf": ("tests/test_neuf.py", "def test_demande_une_fois_a_la_fermeture"),
 }
 for _g, (_f, _rep) in sorted(AILLEURS.items()):
     _p = _DEPOT/_f

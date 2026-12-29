@@ -1,14 +1,14 @@
 # -*- coding: utf-8 -*-
 """LE VERROU DES CONSIGNES — hook PreToolUse (Edit, Write, MultiEdit, NotebookEdit, Bash).
 
-Décision du 14/10/2026 : les agents ne touchent pas à leur `CLAUDE.md`, sauf le CTO
-et Harness ; Archi les rejoint le 18/11/2026 (décision de l'humain). Les `CLAUDE.md` —
-ceux du Mac, de l'atelier, de chaque projet, du rôle de chaque agent — sont lus
+Les agents ne touchent pas à leur `CLAUDE.md`, sauf les gardiens. Les `CLAUDE.md` —
+ceux du poste, de l'atelier, de chaque projet, du rôle de chaque agent — sont lus
 à chaque démarrage : ils disent à l'agent qui il est. Jusqu'ici la règle n'était
 qu'écrite ; elle est désormais tenue.
 
-Seuls les agents nommés dans `GARDIENS` (lancés depuis un dossier de ce nom)
-écrivent un `CLAUDE.md`. Les autres lisent librement — `cat`, `grep`, `git
+Seuls les gardiens (lancés depuis un dossier de ce nom) écrivent un `CLAUDE.md` : le
+CTO, et ceux que le poste nomme dans `~/.claude/harnais-gardiens`, un par ligne. Cette
+liste est elle-même sous le verrou : on ne s'y ajoute pas. Les autres lisent librement — `cat`, `grep`, `git
 diff` passent — mais toute ÉCRITURE est refusée, avec la raison et à qui
 s'adresser. Pas d'échappatoire : la décision est celle du commanditaire.
 
@@ -22,14 +22,16 @@ comprend pas se fait désactiver.
 import os
 import re
 
-GARDIENS = ("CTO", "Harness", "Archi")
+CTO = "CTO"
+LISTE_GARDIENS = "harnais-gardiens"
 
-_NOMS_CONSIGNES = ("claude.md", "claude.local.md", "gemini.md", "agents.md")
+_NOMS_CONSIGNES = ("claude.md", "claude.local.md", "gemini.md", "agents.md", LISTE_GARDIENS)
 _RE_RULES = re.compile(r"(?:^|/)[._](?:claude|agents?)/rules/.+\.md$", re.I)
 NOM = re.compile(
-    r"(?:CLAUDE(?:\.local)?|GEMINI|AGENTS)\.md"
+    r"(?:CLAUDE(?:\.local)?|GEMINI|AGENTS)\.md|harnais-gardiens"
     r"|[._](?:claude|agents?)[\\/]rules[\\/][^\s\"'|;&<>]+\.md", re.I)
-_INDICES = ("claude.md", "claude.local.md", "gemini.md", "agents.md", "/rules/", "\\rules\\")
+_INDICES = ("claude.md", "claude.local.md", "gemini.md", "agents.md", "/rules/", "\\rules\\",
+            LISTE_GARDIENS)
 
 # Une commande qui NOMME un CLAUDE.md n'est pas une commande qui l'ÉCRIT : QA,
 # 14/10/2026, s'est vu refuser l'ajout d'une ligne à son todo parce que la ligne
@@ -137,6 +139,17 @@ def vise(chemin):
     return os.path.basename(p).lower() in _NOMS_CONSIGNES or bool(_RE_RULES.search(p))
 
 
+def gardiens():
+    """Le CTO, et ceux que le poste nomme. Liste absente ou illisible : le CTO seul."""
+    import socle
+    try:
+        with open(os.path.join(socle.maison(), ".claude", LISTE_GARDIENS), encoding="utf-8-sig") as h:
+            noms = [l.strip() for l in h]
+    except (OSError, ValueError):
+        noms = []
+    return [CTO] + [n for n in noms if n and not n.startswith("#") and n != CTO]
+
+
 def juge(d):
     """Rend le motif (`str`) pour refuser, `None` pour laisser passer."""
     if not isinstance(d, dict):
@@ -154,17 +167,18 @@ def juge(d):
         cible = "un fichier de consignes"
     else:
         return None
-    if agent() in GARDIENS:
+    admis = gardiens()
+    if agent() in admis:
         return None
     return (
         "consignes : les fichiers de consignes (CLAUDE.md, GEMINI.md, AGENTS.md, rules/) "
-        "ne se modifient que par %s (décisions du 14/10 et du 18/11/2026).\n\n"
+        "ne se modifient que par %s.\n\n"
         "  visé : %s\n\n"
         "Ce fichier dit à chaque agent qui il est ; il ne bouge que sur l'ordre de l'humain. "
         "Si une consigne te semble fausse ou manquante, écris-le dans ton todo, adressé à "
         "l'humain, avec la phrase que tu proposes — un gardien la posera s'il dit oui. Ta "
         "mémoire de travail (état, tâches, faits) n'est pas concernée."
-        % (", ".join(GARDIENS[:-1]) + " et " + GARDIENS[-1], cible))
+        % (" et ".join(filter(None, (", ".join(admis[:-1]), admis[-1]))), cible))
 
 
 def main(entree):

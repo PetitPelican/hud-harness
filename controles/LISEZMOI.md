@@ -1,6 +1,6 @@
 # Les contrôles — et les témoins figés
 
-26 contrôles, lancés d'un seul geste — plus deux vérifications du lanceur
+19 contrôles, lancés d'un seul geste — plus deux vérifications du lanceur
 lui-même (ses propres témoins, et le programme livré qui répond à `version`) :
 
     python3 controles/tous-les-controles.py /tmp/controles
@@ -36,8 +36,8 @@ qui ne doit jamais être appelé — le juge des faits a été retiré le 20/12/
 **la forme
 « un dossier par agent »** de bout en bout par le lanceur (`equipe-v3.py`,
 nouveau le 14/10/2026 : déménagement, garde de commit, garde des copies, page
-d'équipe — chaque garantie avec son témoin), et la documentation elle-même
-(`doc-code.sh`).
+d'équipe — chaque garantie avec son témoin). La documentation est jugée par les
+essais (`tests/test_doc_code.py`), en moins d'une seconde.
 
 ## Les deux passes, avant de demander une publication
 

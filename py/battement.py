@@ -68,8 +68,17 @@ def _socle():
     return os.path.join(maison, ".claude")
 
 
+def _base():
+    """Le dossier des battements. `HARNAIS_BATTEMENT` : celui des essais et du banc,
+    pour qu'ils n'écrivent pas parmi les agents du poste (28/12/2026). Il ne remplace
+    que le repli sur `~/.claude` : un dossier de données donné reste le bon."""
+    if not os.environ.get("CLAUDE_PLUGIN_DATA") and os.environ.get("HARNAIS_BATTEMENT"):
+        return os.environ["HARNAIS_BATTEMENT"]
+    return os.path.join(_socle(), "battement")
+
+
 def dossier(projet=None):
-    return os.path.join(_socle(), "battement", _cle(projet or projet_courant()))
+    return os.path.join(_base(), _cle(projet or projet_courant()))
 
 
 def note(crochet, debut, fin, code, erreur=None, projet=None):
@@ -142,7 +151,7 @@ def bases():
     """OÙ RELIRE LES BATTEMENTS. Le crochet écrit sous CLAUDE_PLUGIN_DATA, un
     terminal n'a pas cette variable : on lit aussi chaque dossier de données
     `harnais-*` du poste (même raison que `versions.dossiers`)."""
-    ici = os.path.join(_socle(), "battement")
+    ici = _base()
     maison = os.environ.get("HOME") or os.environ.get("USERPROFILE") or "."
     racine = os.path.join(maison, ".claude", "plugins", "data")
     try:
@@ -194,7 +203,7 @@ def _lis_dossier(d):
 
 def lis_tout(base=None):
     """Tous les battements d'une base : `{cle_projet: {crochet: battement}}`."""
-    base = base or os.path.join(_socle(), "battement")
+    base = base or _base()
     rendu = {}
     try:
         projets = sorted(os.listdir(base))

@@ -61,7 +61,7 @@ esprit() { [ "$1" = a ] && echo "Expert A" || echo "Expert B"; }
 hook() {
   local ag="$S/$2/agents/$(esprit "$2")"
   (cd "$ag" && printf '{"session_id":"s-%s-%s","hook_event_name":"%s","prompt":"bonjour"}' "$2" "$RANDOM" "$4" \
-    | env -u CLAUDE_PLUGIN_ROOT -u HARNAIS_JUGE -u HARNAIS_CANAL -u HARNAIS_SYNCHRO \
+    | env -u CLAUDE_PLUGIN_ROOT -u HARNAIS_JUGE -u HARNAIS_SYNCHRO \
       ${5:+HARNAIS_SYNCHRO=$5} CLAUDE_PLUGIN_DATA="$S/data-$2" CLAUDE_PROJECT_DIR="$ag" \
       CLAUDE_CODE_ENTRYPOINT=cli HARNAIS_RELECTURE_SIMULEE=1 \
       "$1" "$3" > "$S/out" 2> "$S/err"; echo $? > "$S/code")

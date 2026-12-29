@@ -4,7 +4,7 @@
 Décision du 14/10/2026 : sécuriser la production. Rien ne refusait une poussée
 sur `main` ; la règle n'était qu'écrite. Un projet avait posé son propre garde ;
 la 0.19 en fait un garde du paquet,
-pour toute équipe et tout projet seul, Mac et Windows.
+pour toute équipe et tout projet seul, sur tout système.
 
 CE QUI EST REFUSÉ, à tout agent sans laissez-passer :
   · `git push` dont la destination est une branche de production, sous toutes

@@ -110,7 +110,15 @@ memoire() {
     *) cat ;;
   esac
 }
-attendu() { fiche "$1" < "$T/$1" | memoire "$1"; }
+# L'ÉCART DÉCLARÉ du 29/12/2026. La conversion disait « relancer les sessions
+# tmux » : le paquet sert aussi des postes sans tmux, le mot est parti.
+sessions() {
+  case "$1" in
+    *.sortie) sed -e 's|RELANCER LES SESSIONS tmux DANS les|RELANCER LES SESSIONS DANS les|' ;;
+    *) cat ;;
+  esac
+}
+attendu() { fiche "$1" < "$T/$1" | memoire "$1" | sessions "$1"; }
 for f in "$S"/*; do
   n=$(basename "$f")
   if [ "$MODE" = figer ]; then mkdir -p "$T"; neutre < "$f" > "$T/$n"; continue; fi
@@ -129,6 +137,11 @@ if [ "$MODE" = compare ]; then
     k=$(diff "$T/$n" <(memoire "$n" < "$T/$n") | grep -c '^[<>]')
     if [ "$k" -gt 0 ]; then echo "  ✓ l'écart déclaré de la mémoire mord sur $n ($k lignes)"
     else echo "  ✗ l'écart déclaré de la mémoire ne change rien à $n — périmé ?"; ecarts=$((ecarts+1)); fi
+  done
+  for n in brain-mono.sortie brain-mono-blanc.sortie brain-multi.sortie ancien-mono.sortie; do
+    k=$(diff "$T/$n" <(sessions "$n" < "$T/$n") | grep -c '^>')
+    if [ "$k" = 1 ]; then echo "  ✓ l'écart déclaré des sessions mord sur $n (1 ligne)"
+    else echo "  ✗ l'écart déclaré des sessions change $k ligne(s) de $n au lieu d'une — à revoir"; ecarts=$((ecarts+1)); fi
   done
 fi
 if [ "$MODE" = figer ]; then

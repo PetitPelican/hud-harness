@@ -2,6 +2,10 @@
 """REJOUE TOUS LES CONTRÔLES DIFFÉRENTIELS DU PORTAGE.
 
     python3 controles/tous-les-controles.py <un dossier de travail>
+    python3 controles/tous-les-controles.py <dossier> cible.sh renvois.sh
+
+La seconde forme ne joue que les contrôles nommés, et n'écrit PAS de verdict : un
+verdict porte sur tout le banc, ou il ne vaut rien.
 
 Chacun lance la version Python d'un hook et la version Rust sur les MÊMES
 entrées, puis compare ce qui sort : code de sortie, message au caractère près,
@@ -20,9 +24,16 @@ Ils ont besoin de Python 3.9 ou plus et du lanceur `bin/harnais`, et
 ils sont EN LECTURE SEULE sur les projets des autres agents : le carnet
 d'un projet réel est copié, jamais lu en place.
 """
-import json, os, subprocess, sys, pathlib, re, tempfile
+import json, os, subprocess, sys, pathlib, re, tempfile, time
+from concurrent.futures import ThreadPoolExecutor
 
+# Une option inconnue lançait le banc entier, dans un dossier de ce nom (29/12/2026).
+if any(a.startswith("-") for a in sys.argv[1:]):
+    sys.exit("usage : tous-les-controles.py <dossier de travail> [contrôle…]")
 S = sys.argv[1] if len(sys.argv) > 1 else "/tmp/controles-harnais"
+for _flux in (sys.stdout, sys.stderr):
+    if hasattr(_flux, "reconfigure"):
+        _flux.reconfigure(encoding="utf-8", errors="replace")
 pathlib.Path(S).mkdir(parents=True, exist_ok=True)
 ICI = pathlib.Path(__file__).resolve().parent
 R = ICI.parent
@@ -51,11 +62,7 @@ if os.name == "nt" and pathlib.Path(os.environ["HARNAIS_BIN"]) == R / "bin" / "h
     # Les contrôles lisent des sorties en UTF-8 ; la page de code de la console
     # n'est pas un choix du paquet.
     os.environ.setdefault("PYTHONUTF8", "1")
-T = [("compteur d'usage",      "diff-usage.py"),
-     ("journal",               "diff-journal.py"),
-     ("résolveur mémoire",     "diff-memoire.py"),
-     ("garde de commit",       "diff-mindguard.py"),
-     ("carnet d'équipe",       "diff-carnet.py"),
+T = [("résolveur mémoire",     "diff-memoire.py"),
      ("briefing",              "diff-briefing.py"),
      ("briefing · mémoire",    "diff-briefing-mem.py"),
      ("fin de tour",           "diff-attente.py"),
@@ -101,13 +108,10 @@ T = [("compteur d'usage",      "diff-usage.py"),
      # différentiel — ce comportement n'a jamais existé en Python, et il tient à
      # un détail mesuré ce jour-là : à code de sortie 0, seule une note JSON
      # arrive jusqu'à l'humain.
-     ("plus rien vers les Rappels", "sans-rappels.sh"),
     ("mémoire partagée à deux", "synchro.sh"),
     ("un dossier par agent", "equipe-v3.py"),
     ("experts : registre local, plus de juge", "faits-experts.sh"),
      ("renvois de fin de tour",  "renvois.sh"),
-     ("canal Notion",            "notion.sh"),
-     ("doc et code",             "doc-code.sh"),
      # 17/10/2026 : le garde du coffre, joué avec le vrai Doppler sur un faux
      # coffre local — chaque refus doit cacher une fuite réelle, chaque passage
      # n'en laisser aucune. Sans Doppler, il se déclare aveugle.
@@ -363,11 +367,37 @@ if panne:
 mauvais = (1 if casses else 0) + (1 if ecart_binaire else 0)
 resultats = []
 non_mesures, garanties_non_mesurees = 0, 0
-for nom, f in T:
+
+
+def joue(controle):
+    """UN CONTRÔLE, DANS SON PROPRE DOSSIER DE TRAVAIL (28/12/2026). Ils se jouent
+    quatre à la fois : rien de ce que l'un écrit ne doit tomber sous un autre."""
+    nom, f = controle
+    travail = pathlib.Path(S) / pathlib.Path(f).stem
+    travail.mkdir(parents=True, exist_ok=True)
     # `sys.executable`, pas « python3 » : le Python qui lance le banc est celui
     # qui lance ses contrôles — un poste n'a pas toujours les deux noms.
-    lanceur = ["bash", str(ICI/f)] if f.endswith(".sh") else [sys.executable, str(ICI/f), S]
-    r = subprocess.run(lanceur, capture_output=True, text=True)
+    lanceur = ["bash", str(ICI/f)] if f.endswith(".sh") else [sys.executable, str(ICI/f), str(travail)]
+    # L'UTF-8 est DIT, pas hérité : dans une console Windows, « PAS MESURÉ » lu dans la
+    # page de code du poste ne se reconnaissait plus et comptait comme un écart (28/12/2026).
+    debut = time.time()
+    r = subprocess.run(lanceur, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    r.duree = time.time() - debut
+    return r
+
+
+CHOISIS = sys.argv[2:]
+_inconnus = set(CHOISIS) - {f for _, f in T}
+if _inconnus:
+    sys.exit("aucun contrôle de ce nom : " + ", ".join(sorted(_inconnus)))
+if CHOISIS:
+    T = [x for x in T if x[1] in CHOISIS]
+A_LA_FOIS = max(1, min(4, (os.cpu_count() or 2) // 3))
+# Le battement des contrôles reste avec eux, hors de celui des agents du poste.
+os.environ["HARNAIS_BATTEMENT"] = str(pathlib.Path(S).resolve() / "battement")
+with ThreadPoolExecutor(A_LA_FOIS) as _files:
+    joues = list(_files.map(joue, T))
+for (nom, f), r in zip(T, joues):
     etat, raisons = classe(r.returncode, r.stdout)
     if etat == "ÉCART":
         mauvais += 1
@@ -378,7 +408,7 @@ for nom, f in T:
     dit = " · ".join(raisons)[:150] if etat == "PAS MESURÉ" else preuve(r.stdout)[:150]
     partielles = raisons if etat == "OK" else []
     resultats.append((nom, etat, dit, partielles))
-    print("%-24s %-10s %s" % (nom, etat, dit))
+    print("%-24s %-10s %4.0f s  %s" % (nom, etat, r.duree, dit))
     for x in partielles:
         print("    pas mesuré ici : " + x)
     if etat == "ÉCART":
@@ -392,6 +422,10 @@ print("%d contrôle(s) en écart sur %d" % (mauvais, len(T) + 2))
 if non_mesures or garanties_non_mesurees:
     print("%d contrôle(s) et %d garantie(s) PAS MESURÉS sur ce poste — ni bons ni mauvais"
           % (non_mesures, garanties_non_mesurees))
+
+if CHOISIS:
+    print("contrôles choisis : pas de verdict écrit")
+    sys.exit(1 if mauvais else 0)
 
 # LE VERDICT EST ÉCRIT, DATÉ, ET RATTACHÉ AU SOURCE (audit du 11/09/2026).
 # « Quinze verts » était affirmé au présent par le mode d'emploi, obtenu la

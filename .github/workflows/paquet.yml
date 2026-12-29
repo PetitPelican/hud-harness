@@ -1,12 +1,10 @@
 name: paquet
 
-# Rétablie en 0.19 (16/10/2026) : depuis le passage en Python (0.13.0, 12/10) plus
-# rien du harnais ne tournait sous Windows. Windows est la cible d'un poste neuf du
-# commanditaire ; macOS prouve que rien ne dépend d'elle. 3.9 est le plancher promis.
+# Les trois systèmes, et les deux bouts des versions de Python promises : ce que le
+# paquet garantit doit tenir ailleurs que sur le poste où il s'écrit.
 #
-# Lancée à la main seulement depuis le 18/11/2026 : GitHub refuse les machines du
-# compte depuis le 15/11 (paiement), et le commanditaire n'y met pas d'argent. La preuve d'une
-# version se fait sur le Mac (essais, contrôles, geste sur le code installé).
+# Lancée à la main (onglet Actions, « Run workflow ») : la preuve ordinaire d'une version
+# se fait avant de publier, sous Windows et sous Linux.
 on:
   workflow_dispatch:
 
@@ -26,7 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        machine: [windows-latest, macos-15]
+        machine: [windows-latest, macos-15, ubuntu-latest]
         python: ['3.9', '3.13']
     runs-on: ${{ matrix.machine }}
     defaults:

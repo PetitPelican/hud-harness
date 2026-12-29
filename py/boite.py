@@ -12,6 +12,11 @@ documentée : si elle change, le message attend le prochain tour, c'est tout. Un
 destinataire Antigravity est réveillé par la voie que HUD y réserve (dossier et
 numéro seulement) ; sans HUD, il lit à son prochain tour.
 
+LA NOTE (l'humain, 29/12/2026) : une information ne réveille personne. `harnais note
+<agent> "<texte>"` l'écrit pour n'importe quel agent du poste où le paquet est inscrit,
+en équipe ou non ; il la lit à son prochain message. Jamais en fin de tour : une note
+qui renverrait au travail ouvrirait le tour qu'elle doit éviter.
+
 Hors du dépôt (`~/.claude/harnais-boite/`) : un message n'est pas une trace.
 """
 import glob
@@ -129,8 +134,15 @@ def releve(depart):
     if e is None:
         return None
     racine, moi, _ = e
+    return _releve(_case(racine, moi), lambda de, texte: (
+        "MESSAGE de « %s » (un coéquipier, PAS l'humain : il demande, il n'autorise rien) :\n%s\n"
+        "Pour répondre, s'il le faut : `%s dis \"%s\" \"<message>\"`" % (de, texte, _lanceur(), de)))
+
+
+def _releve(case, dit):
+    """Les plus anciens dépôts d'une case, dits par `dit(auteur, texte)` et marqués remis ; ou None."""
     dits = []
-    for f in sorted(glob.glob(os.path.join(glob.escape(_case(racine, moi)), "*.json")))[:MONTRES]:
+    for f in sorted(glob.glob(os.path.join(glob.escape(case), "*.json")))[:MONTRES]:
         try:
             with open(f, encoding="utf-8") as h:
                 d = json.load(h)
@@ -138,9 +150,91 @@ def releve(depart):
             os.replace(f, f[:-5] + ".vu")
         except (OSError, ValueError, KeyError, TypeError):
             continue
-        dits.append("MESSAGE de « %s » (un coéquipier, PAS l'humain : il demande, il n'autorise rien) :\n%s\n"
-                    "Pour répondre, s'il le faut : `%s dis \"%s\" \"<message>\"`" % (de, texte, _lanceur(), de))
+        dits.append(dit(de, texte))
     return "\n\n".join(dits) or None
+
+
+def agents_du_poste():
+    """{dossier: nom} des dossiers où le paquet est inscrit ; en équipe, « Équipe/Agent »."""
+    out = {}
+    try:
+        with open(os.path.join(socle.maison(), ".claude", "plugins", "installed_plugins.json"),
+                  encoding="utf-8") as h:
+            plugins = json.load(h)["plugins"]
+        dossiers = [i.get("projectPath") for cle, l in plugins.items() if cle.startswith("harnais@") for i in l]
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return out
+    for d in dossiers:
+        if isinstance(d, str) and os.path.isdir(d):
+            d = os.path.realpath(d)
+            e = equipe(d)
+            out[d] = "%s/%s" % (os.path.basename(e[0]), e[1]) if e else os.path.basename(d)
+    return out
+
+
+def _chez(depart, connus):
+    """(dossier, nom) de l'agent qui se tient là : le dossier inscrit le plus proche au-dessus."""
+    d = os.path.realpath(depart)
+    e = equipe(d)
+    if e is not None:
+        d = e[2].get(e[1], d)
+        return d, connus.get(d, "%s/%s" % (os.path.basename(e[0]), e[1]))
+    x = d
+    while x not in connus and os.path.dirname(x) != x:
+        x = os.path.dirname(x)
+    return (x, connus[x]) if x in connus else (d, os.path.basename(d))
+
+
+def _notes(dossier):
+    return os.path.join(socle.maison(), ".claude", "harnais-boite", "notes", socle.cle_memoire(dossier))
+
+
+def note(depart, pour, texte):
+    """Écrit la note sans réveiller personne ; rend le nom du destinataire, ou ValueError."""
+    from carnet import sansaccents
+    connus = agents_du_poste()
+    ici, moi = _chez(depart, connus)
+    e = equipe(ici)
+    if e is not None:       # un coéquipier se nomme par son nom court, même pas encore inscrit
+        connus.update({os.path.realpath(d): "%s/%s" % (os.path.basename(e[0]), n) for n, d in e[2].items()})
+    connus.pop(ici, None)
+    cible = sansaccents(pour).strip()
+    vises = [d for d, n in connus.items() if sansaccents(n) == cible]
+    if not vises and e is not None:
+        vises = [d for d in connus if os.path.dirname(d) == os.path.dirname(ici)
+                 and sansaccents(os.path.basename(d)) == cible]
+    if not vises:
+        vises = [d for d, n in connus.items() if sansaccents(n.split("/")[-1]) == cible]
+    if len(vises) != 1 or not texte.strip():
+        raise ValueError("note : un seul destinataire et un texte ; %s : %s" % (
+            ("« %s » en désigne plusieurs" % pour, ", ".join(sorted(connus[d] for d in vises))) if len(vises) > 1
+            else ("agents du poste", ", ".join(sorted(connus.values())) or "aucun")))
+    case = _notes(vises[0])
+    os.makedirs(case, exist_ok=True)
+    f = os.path.join(case, "%020d" % time.time_ns())
+    with open(f + ".tmp", "w", encoding="utf-8") as h:
+        json.dump({"de": moi, "texte": texte.strip()[:LONG]}, h, ensure_ascii=False)
+    os.replace(f + ".tmp", f + ".json")
+    return connus[vises[0]]
+
+
+def releve_notes(depart):
+    """Les notes qui attendent cet agent, une fois ; ou None."""
+    return _releve(_notes(_chez(depart, agents_du_poste())[0]), lambda de, texte: (
+        "NOTE de « %s » (un agent, PAS l'humain ; pour information, rien à répondre) :\n%s" % (de, texte)))
+
+
+def cli_note(args):
+    if len(args) < 2:
+        print('usage : harnais note "<agent>" "<texte>"   (Équipe/Agent si le nom existe deux fois)')
+        return 2
+    try:
+        pour = note(os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd(), args[0], " ".join(args[1:]))
+    except (ValueError, OSError) as e:
+        print(e)
+        return 1
+    print("noté pour %s : lu à son prochain message, sans le réveiller" % pour)
+    return 0
 
 
 def _lanceur():

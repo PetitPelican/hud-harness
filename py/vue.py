@@ -50,9 +50,6 @@ MIND_ATTENDU = ["state.md", "todo.md"]
 # La taxonomie d'avant le 02/09/2026, rangée dans `.memory/`.
 ANCIENS = ["charter.md", "business.md", "clients.md", "overview.md"]
 MONTENT = ["state.md", "rules.md", "architecture.md"]
-# `claude-harnais` est la SOURCE du paquet, pas un agent : lui conseiller
-# `harnais adopte`, ce serait brancher le paquet sur son propre code.
-IGNORE = ["agentic-starter", "claude-starter", "cbascule", "claude-harnais"]
 DEHORS = "dehors"
 TIEDE_JOURS = 7
 PERIME_JOURS = 28
@@ -771,6 +768,13 @@ class Projet(object):
                  "attente", "encours", "afaire")
 
 
+def source_de_paquet(d):
+    """La source d'un paquet n'est pas un agent : lui conseiller `harnais adopte`, ce serait
+    brancher le paquet sur son propre code. Avec ses propres réglages, c'en est un."""
+    return os.path.isfile(os.path.join(d, ".claude-plugin", "plugin.json")) \
+        and not os.path.isfile(os.path.join(d, ".claude", "settings.json"))
+
+
 def scanne(racine, un_seul):
     aujourdhui = datetime.date.today()
     ins = inscriptions()
@@ -781,7 +785,7 @@ def scanne(racine, un_seul):
         n = nom(d)
         if not est_dir(d) or n.startswith("."):
             continue
-        if not un_seul and n in IGNORE:
+        if not un_seul and source_de_paquet(d):
             continue
         if un_seul and n.lower() != un_seul.lower():
             continue

@@ -77,11 +77,9 @@ def registre(c):
 def est_humaine(prompt):
     if not isinstance(prompt, str) or not prompt.strip():
         return False
-    import blocage
     import contournement
     t = prompt.strip()
-    # L'avis de blocage est tapé dans le panneau : il a l'origine « human » sans l'être.
-    if blocage.SIGNATURE in t or any(h in t for h in contournement._HORS):
+    if any(h in t for h in contournement._HORS):
         return False
     if t.startswith("/") and not re.search(r"\s", t):
         return False

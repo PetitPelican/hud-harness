@@ -20,7 +20,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "py"))
 import attente  # noqa: E402
 from attente import (blocs_bruts, chantiers, consigne, cibles_a_rappeler,  # noqa: E402
                      dernier_message, renvoi_de_garde, enveloppe_note, fini_re, fnmatch, insere_cible,
-                     libelle_carnet, ligne_cible, lien_notion, lisible, ou_ecrire,
+                     libelle_carnet, ligne_cible, lisible, ou_ecrire,
                      posee, repere_cible, reponse_re, sha16, sort_de_la_machine,
                      specs_constat, texte_cible, titre_et_corps, tour_carnet,
                      zone_touchee, lis, TITRE_CIBLES)
@@ -182,14 +182,6 @@ class EssaisPoser(unittest.TestCase):
         corps = "      1 → je publie.\n      motif → argent\n      fini quand → c'est servi."
         sans = mr.sub("", fini_re().sub("", corps))
         self.assertEqual(len(reponse_re().findall(sans)), 1)
-
-    def test_un_lien_notion_porte_l_identifiant_de_la_page(self):
-        self.assertTrue(lien_notion("↳ https://www.notion.so/projet/Ecran-3-0123456789abcdef0123456789abcdef"))
-        self.assertTrue(lien_notion("↳ notion.so/0123456789abcdef0123456789abcdef"))
-        # TÉMOINS : le nom seul, un domaine sans page, une page d'ailleurs.
-        self.assertFalse(lien_notion("↳ voir la ligne dans Notion"))
-        self.assertFalse(lien_notion("↳ https://www.notion.so/"))
-        self.assertFalse(lien_notion("↳ https://example.com/0f0f0f0f0f0f4f0f8f0f0f0f0f0f0f0f"))
 
     def test_une_question_a_tirets_est_bien_formee(self):
         """La question de PO, recopiée de son todo : bien formée, avec des tirets."""
@@ -912,57 +904,6 @@ class EssaisMotif(unittest.TestCase):
         rc, err = self.tour_avec("- [ ] !haut @user Les restes de l'ancien outil sont toujours là.\n", "Point fait.")
         self.assertEqual(rc, 2, err)
         self.assertIn("CONSTATS", err)
-
-
-class EssaisGuichet(unittest.TestCase):
-    """22/12/2026, relevé du CTO sur les équipes QA / PO / OPS : dans une équipe à
-    guichet (`HARNAIS_GUICHET`), PO et OPS posent leurs questions au guichet (QA), par
-    message — sauf le oui de Production, qu'ils demandent eux-mêmes à l'humain, aux
-    boutons. B18 et B19 les renvoyaient tous aux boutons de l'humain."""
-
-    RACINE = EssaisB17.RACINE
-    setUp, appelle = EssaisB17.setUp, EssaisB17.appelle
-    journal_de_session, fin_de_tour_dans = EssaisMotif.journal_de_session, EssaisMotif.fin_de_tour_dans
-    fin_de_tour = EssaisB17.fin_de_tour
-
-    QUESTION = "Je garde l'ancien découpage des lots ?\n1. oui, on garde\n2. non, on refait\n"
-    PROD = "Je mets la base en ligne en Production ?\n1. oui, maintenant\n2. pas encore\n"
-
-    def test_un_membre_pose_ses_questions_au_guichet(self):
-        self.env_plus = {"HARNAIS_GUICHET": "QA"}
-        cli = self.journal_de_session("cli")
-        rc, err = self.fin_de_tour_dans(self.QUESTION, cli, session="g1")
-        self.assertEqual((rc, err), (0, ""))
-
-    def test_le_oui_de_production_reste_aux_boutons_de_l_humain(self):
-        self.env_plus = {"HARNAIS_GUICHET": "QA"}
-        rc, err = self.fin_de_tour_dans(self.PROD, self.journal_de_session("cli"), session="g2")
-        self.assertEqual(rc, 2, err)
-        self.assertIn("AskUserQuestion", err)
-
-    def test_le_guichet_lui_meme_pose_aux_boutons(self):
-        """TÉMOIN : l'agent qui EST le guichet (ici, le projet s'appelle « projet »)."""
-        self.env_plus = {"HARNAIS_GUICHET": "projet"}
-        rc, err = self.fin_de_tour_dans(self.QUESTION, self.journal_de_session("cli"), session="g3")
-        self.assertEqual(rc, 2, err)
-        self.assertIn("AskUserQuestion", err)
-
-    def test_sans_guichet_rien_ne_change(self):
-        """TÉMOIN : un agent seul, sans réglage."""
-        rc, err = self.fin_de_tour_dans(self.QUESTION, self.journal_de_session("cli"), session="g4")
-        self.assertEqual(rc, 2, err)
-
-    def test_une_annonce_d_un_membre_est_renvoyee_vers_le_guichet(self):
-        self.env_plus = {"HARNAIS_GUICHET": "QA"}
-        rc, err = self.fin_de_tour("Point fait. Le plan de chantier attend toujours ta validation.", session="g5")
-        self.assertEqual(rc, 2, err)
-        self.assertIn("au guichet (QA)", err)
-        self.assertIn("Production", err)
-        # TÉMOIN : sans guichet, le message d'avant.
-        self.env_plus = {}
-        rc, err = self.fin_de_tour("Point fait. Le plan de chantier attend toujours ta validation.", session="g6")
-        self.assertEqual(rc, 2, err)
-        self.assertNotIn("au guichet", err)
 
 
 class EssaisPurge(unittest.TestCase):

@@ -184,6 +184,14 @@ class Lecture(Bac):
         with mock.patch.dict(os.environ, sans, clear=True):
             self.assertEqual(battement._socle(), socle.socle())
 
+    def test_le_battement_des_essais_ne_remplace_que_le_repli_du_poste(self):
+        ailleurs = os.path.join(self.d, "essais")
+        with mock.patch.dict(os.environ, {"HARNAIS_BATTEMENT": ailleurs}):
+            self.assertTrue(battement.dossier().startswith(os.environ["CLAUDE_PLUGIN_DATA"]))
+            sans = {k: v for k, v in os.environ.items() if k != "CLAUDE_PLUGIN_DATA"}
+            with mock.patch.dict(os.environ, sans, clear=True):
+                self.assertTrue(battement.dossier().startswith(ailleurs))
+
     def test_deux_projets_de_meme_nom_ne_se_melent_pas(self):
         a = os.path.join(self.d, "x", "OPS")
         b = os.path.join(self.d, "y", "OPS")

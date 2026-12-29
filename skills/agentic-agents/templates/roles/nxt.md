@@ -13,7 +13,7 @@ l'ordre et la version en cours sont à l'humain : tu proposes, il tranche.
 - Un seul chantier actif à la fois : une version au repos n'a ni serveur ni
   compilation qui tourne.
 - `dev` et `main` ne se touchent pas. Rien ne fusionne avant que l'humain décide
-  que la version sort, et la sortie passe par {GUICHET}.
+  que la version sort, et la sortie passe par {QA}.
 - Une fois par semaine, chaque branche ouverte reçoit `origin/dev` (fusion,
   jamais de réécriture) ; tes migrations passent après celles de `dev`.
 
@@ -21,4 +21,4 @@ l'ordre et la version en cours sont à l'humain : tu proposes, il tranche.
 
 Une base de développement à toi seul ; d'ici qu'elle existe, aucune écriture sur
 celle des autres, jamais sur la Production. À chaque jalon utilisable de bout en
-bout, demande une passe à {GUICHET}.
+bout, demande une passe à {QA}.

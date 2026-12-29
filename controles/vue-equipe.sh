@@ -37,7 +37,7 @@
 #   en-retard      trace d'une version d'avant ; retard-ancien : trace sans version
 #   inscription-vieille  inscrit plus vieux que le programme
 #   sans-agent · incomplet · surplus · sans-deny · neuf · sans-git
-#   claude-starter, claude-harnais  ignorés ; .cache  caché, jamais lu
+#   un-paquet  source d'un paquet, ignorée ; .cache  caché, jamais lu
 # Et un passage aux inscriptions ILLISIBLES : « non mesuré », jamais « inscrit ».
 # Tâches : @user !haut, @dehors (n'attend personne ici), root@serveur (pas un
 # destinataire), [x] fait, [>] en cours.
@@ -99,7 +99,7 @@ P="$R/incomplet"; brain "$P" x; rm "$P/brain/mind/todo.md"; servi "$P"
 P="$R/surplus"; brain "$P" x; ecr "$P/brain/fact/journal.md" "x\n"; servi "$P"
 mkdir -p "$R/neuf/src"; git -C "$R/neuf" init -q
 for f in base architecture stack rules; do ecr "$R/sans-git/brain/fact/$f.md" "x\n"; done
-mkdir -p "$R/claude-starter/.mind" "$R/claude-harnais/brain" "$R/.cache/.mind"
+mkdir -p "$R/un-paquet/brain" "$R/.cache/.mind"; ecr "$R/un-paquet/.claude-plugin/plugin.json" "{}"
 
 # LE REGISTRE PORTE LE CHEMIN COMME CLAUDE CODE L'ÉCRIT : natif. Sous Windows,
 # `/tmp/…` est un chemin du shell que Python ne sait pas ouvrir ; Claude Code y
@@ -159,7 +159,7 @@ for c in "conforme:OK  " "equipe:OK  " "v1:V1  " "ancien:TRI " "ambigu:AMBI" "no
          "inscription-vieille:MAJ " "sans-deny:DENY" "sans-agent:AGT?" "incomplet:MANQ" "surplus:TROP" \
          "neuf:NEUF" "sans-git:GIT "; do attendu "${c%%:*}" "${c#*:}" terminal.txt; done
 attendu conforme "????" illisible.txt
-for n in claude-starter claude-harnais .cache; do
+for n in un-paquet .cache; do
   if grep -qF -- "── $n " "$S/terminal.txt"; then echo "  ✗ $n devait être ignoré"; ecarts=$((ecarts+1))
   else echo "  ✓ $n ignoré"; fi
 done

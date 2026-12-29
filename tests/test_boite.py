@@ -17,7 +17,7 @@ import banc_equipe  # noqa: E402
 MAIN = os.path.abspath(os.path.join(ICI, "..", "py", "main.py"))
 
 
-class Boite(unittest.TestCase):
+class _Bac(unittest.TestCase):
     def setUp(self):
         self.d = os.path.realpath(tempfile.mkdtemp(prefix="boite-"))
         self.addCleanup(shutil.rmtree, self.d, True)
@@ -34,7 +34,7 @@ class Boite(unittest.TestCase):
         env = dict(os.environ, CLAUDE_PROJECT_DIR=ou, HOME=self.d, USERPROFILE=self.d,
                    CLAUDE_PLUGIN_DATA=os.path.join(self.d, "data"),
                    HARNAIS_RELECTURE_SIMULEE="1", PYTHONUTF8="1")
-        for k in ("CLAUDE_PLUGIN_ROOT", "CLAUDE_CODE_ENTRYPOINT", "HARNAIS_JUGE", "HARNAIS_GUICHET",
+        for k in ("CLAUDE_PLUGIN_ROOT", "CLAUDE_CODE_ENTRYPOINT", "HARNAIS_JUGE",
                   "CLAUDE_CONFIG_DIR"):
             env.pop(k, None)
         r = subprocess.run([sys.executable, MAIN, sous] + list(args), cwd=ou, env=env, capture_output=True,
@@ -48,6 +48,8 @@ class Boite(unittest.TestCase):
     def fin(self, ou):
         return self.lance(ou, "attente", entree={"last_assistant_message": "La retouche est faite."})
 
+
+class Boite(_Bac):
     def test_un_message_arrive_au_prochain_message_une_seule_fois(self):
         self.assertNotIn("MESSAGE de", self.message(self.po), "TÉMOIN : boîte vide")
         code, s = self.lance(self.da, "dis", "PO", "le logo est prêt ; relis-le")
@@ -156,6 +158,57 @@ class Boite(unittest.TestCase):
         c, _ = ecoute.accept()
         self.assertNotEqual(json.loads(c.recv(4096).decode()), ligne, "un signal identique serait jeté")
         c.close()
+
+
+class Note(_Bac):
+    """Une information s'écrit, elle ne réveille personne (29/12/2026)."""
+
+    def setUp(self):
+        super().setUp()
+        self.seuls = [os.path.join(self.d, n) for n in ("Outil", "Écran")]
+        autre = os.path.join(self.d, "beta", "agents", "PO")
+        for d in self.seuls + [autre]:
+            os.makedirs(d)
+        self.inscrits(self.seuls + [self.po, self.da, autre])
+
+    def inscrits(self, dossiers):
+        f = os.path.join(self.d, ".claude", "plugins", "installed_plugins.json")
+        os.makedirs(os.path.dirname(f), exist_ok=True)
+        with open(f, "w", encoding="utf-8") as h:
+            json.dump({"plugins": {"harnais@atelier": [{"projectPath": d} for d in dossiers],
+                                   "autre@x": [{"projectPath": self.d}]}}, h)
+
+    def test_une_note_hors_equipe_arrive_une_fois_au_prochain_message(self):
+        outil, ecran = self.seuls
+        sous = os.path.join(outil, "src")
+        os.makedirs(sous)
+        code, s = self.lance(sous, "note", "ecran", "la version 2 est en place")
+        self.assertEqual(code, 0, s)
+        self.assertIn("sans le réveiller", s)
+        self.assertNotIn("NOTE de", self.message(outil), "TÉMOIN : pas chez l'auteur")
+        recu = self.message(ecran)
+        self.assertIn("NOTE de « Outil »", recu)
+        self.assertIn("la version 2 est en place", recu)
+        self.assertNotIn("NOTE de", self.message(ecran), "remise une fois")
+
+    def test_une_note_ne_renvoie_jamais_au_travail_en_fin_de_tour(self):
+        self.assertEqual(self.lance(self.po, "note", "DA", "la couleur est choisie")[0], 0)
+        self.assertNotIn("la couleur est choisie", self.fin(self.da)[1])
+        self.assertIn("la couleur est choisie", self.message(self.da), "TÉMOIN : elle attendait bien")
+
+    def test_un_nom_porte_deux_fois_demande_l_equipe(self):
+        code, s = self.lance(self.seuls[0], "note", "PO", "x")
+        self.assertEqual(code, 1, s)
+        self.assertIn("alpha/PO, beta/PO", s)
+        self.assertEqual(self.lance(self.seuls[0], "note", "beta/PO", "x")[0], 0)
+        self.assertEqual(self.lance(self.da, "note", "PO", "pour le mien")[0], 0, "le coéquipier d'abord")
+        self.assertIn("pour le mien", self.message(self.po))
+
+    def test_inconnu_soi_meme_ou_vide_ne_s_ecrit_pas(self):
+        for qui, texte in (("Zorro", "x"), ("Outil", "x"), ("Écran", " ")):
+            code, s = self.lance(self.seuls[0], "note", qui, texte)
+            self.assertEqual(code, 1, s)
+        self.assertFalse(os.path.isdir(os.path.join(self.d, ".claude", "harnais-boite")))
 
 
 if __name__ == "__main__":

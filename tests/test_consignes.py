@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Le verrou des consignes (décision du 14/10/2026) : seuls le CTO et Harness écrivent
+"""Le verrou des consignes (décision du 14/10/2026) : seuls le CTO et les gardiens du poste écrivent
 un CLAUDE.md ; tout le monde lit. Chaque refus a son témoin qui passe."""
 import json
 import os
@@ -32,14 +32,36 @@ class Verrou(unittest.TestCase):
         p.start()
         self.addCleanup(p.stop)
 
-    def test_archi_est_gardien(self):
-        """0.19.16 (décision de l'humain du 18/11) : Archi écrit les CLAUDE.md,
-        comme le CTO et Harness. TÉMOIN : un nom proche reste refusé."""
-        self.en("Archi")
+    def nomme(self, texte):
+        """La liste des gardiens de ce poste, dans une maison d'essai."""
+        import socle
+        m = tempfile.mkdtemp(prefix="consignes-maison-")
+        os.makedirs(os.path.join(m, ".claude"))
+        with open(os.path.join(m, ".claude", consignes.LISTE_GARDIENS), "w", encoding="utf-8") as h:
+            h.write(texte)
+        p = mock.patch.object(socle, "maison", return_value=m)
+        p.start()
+        self.addCleanup(p.stop)
+
+    def test_le_poste_nomme_ses_gardiens(self):
+        self.nomme("# un par ligne\nOutilleur\n\n")
+        self.en("Outilleur")
         self.assertIsNone(consignes.juge(edit("/x/Projet/CLAUDE.md")))
         self.assertIsNone(consignes.juge(bash("echo x >> CLAUDE.md")))
-        self.en("Archi-bis")
-        self.assertIn("Archi", consignes.juge(edit("/x/Projet/CLAUDE.md")))
+        self.en("Outilleur-bis")
+        self.assertIn("que par CTO et Outilleur.", consignes.juge(edit("/x/Projet/CLAUDE.md")))
+        self.nomme("")
+        self.en("Outilleur")
+        self.assertIn("que par CTO.", consignes.juge(edit("/x/Projet/CLAUDE.md")), "TÉMOIN : sans la liste, le CTO seul")
+
+    def test_on_ne_s_ajoute_pas_a_la_liste_des_gardiens(self):
+        self.en("Alpha PO")
+        for d in (edit("/u/.claude/harnais-gardiens", "Write"), bash("echo 'Alpha PO' >> ~/.claude/harnais-gardiens"),
+                  bash("cp /tmp/x ~/.claude/harnais-gardiens"), bash("rm ~/.claude/harnais-gardiens"),
+                  bash("python3 -c \"open('/u/.claude/harnais-gardiens','a').write('Alpha PO')\"")):
+            self.assertIsNotNone(consignes.juge(d), d)
+            self.assertTrue(any(m in json.dumps(d).lower() for m in consignes._INDICES), "le chemin rapide la voit")
+        self.assertIsNone(consignes.juge(bash("cat ~/.claude/harnais-gardiens")), "TÉMOIN : lire passe")
 
     def test_un_agent_ne_modifie_pas_ses_consignes(self):
         self.en("Alpha PO")
@@ -80,8 +102,9 @@ class Verrou(unittest.TestCase):
                   bash("ln -sf /tmp/x CLAUDE.md"), bash('echo x > "/a b/CLAUDE.md"')):
             self.assertIsNotNone(consignes.juge(d), d)
 
-    def test_le_cto_et_harness_ecrivent(self):
-        for nom in consignes.GARDIENS:
+    def test_les_gardiens_ecrivent(self):
+        self.nomme("Outilleur\n")
+        for nom in consignes.gardiens():
             self.en(nom)
             self.assertIsNone(consignes.juge(edit("/x/Alpha/CLAUDE.md")), nom)
             self.assertIsNone(consignes.juge(bash("echo x >> /x/CLAUDE.md")), nom)
@@ -103,7 +126,7 @@ class Verrou(unittest.TestCase):
                   edit("/x/Projet/docs/rules/guide.md"), edit("/x/Projet/GEMINI.md.bak")):
             self.assertIsNone(consignes.juge(d), d)
         # Gardien autorisé sur les mêmes fichiers.
-        self.en("Harness")
+        self.en("CTO")
         for d in (edit("/x/Projet/GEMINI.md", "Write"), edit("/x/Projet/.agents/rules/r.md")):
             self.assertIsNone(consignes.juge(d), d)
 

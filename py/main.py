@@ -50,7 +50,6 @@ TABLE = {
     "coffre-temoin": ("coffre", "temoin", "stdin"),
     "artefacts":     ("artefacts", "main", "stdin"),
     "artefacts-releve": ("artefacts", "apres", "stdin"),
-    "taches":        ("taches", "main", "stdin"),
     "sous-agent":    ("sous_agent", "main", "stdin"),
     "laissez-passer-lot": ("sous_agent", "laissez_passer", "code"),
     "ouverture":     ("ouverture", "main", "stdin"),
@@ -58,10 +57,8 @@ TABLE = {
     "accuse":        ("accuse", "main", "stdin"),
     "envoi":         ("envoi", "main", "stdin"),
     "rafale":        ("rafale", "main", "stdin"),
-    "blocage":       ("blocage", "main", "stdin"),
     "droits":        ("droits", "main", "stdin"),
     "carnet":        ("carnet", "main", "args"),
-    "carnet-essai":  ("carnet", "essai", "args"),
     "equipe-amorce": ("carnet", "amorce_cli", "code"),
     "memoire":       ("memoire", "main", "args"),
     "resolution":    ("memoire", "resolution_json", "code"),
@@ -77,6 +74,7 @@ TABLE = {
     "equipe":        ("equipe", "main", "code"),
     "equipe-vue":    ("vue", "main", "code"),
     "dis":           ("boite", "main", "code"),
+    "note":          ("boite", "cli_note", "code"),
     "passation":     ("boite", "passation", "code"),
     "savoirs":       ("savoirs", "main", "code"),
     "crochets-projet": ("projet_crochets", "main", "stdin"),
@@ -115,6 +113,7 @@ POSER LE HARNAIS SUR UN PROJET — le seul geste à connaître pour démarrer :
   demenage     passe une équipe `brain/` à « un dossier par agent » (code et mémoire)
                à blanc par défaut · `--apply --agents-arretes`
   dis          un message à un coéquipier : `dis <agent> "<message>"`
+  note         une information pour un agent du poste, sans le réveiller : `note <agent> "<texte>"`
   passation    le récap que la conversation suivante de l'agent recevra
   crochets-projet  sous Antigravity : les gardes déclarées par le projet
   savoirs      recopie les savoir-faire là où Antigravity les lit
@@ -188,7 +187,7 @@ APPELÉES PAR LE HARNAIS (chacune lit sa charge JSON sur l'entrée standard) :
                envoi, dans cet ordre ;
                le premier refus l'emporte ; refuse lui-même au-delà de 20 s (0.19.22)
   mind-guard PreToolUse/Bash — garde les faits du projet et la déclaration d'état
-  consignes  PreToolUse — seuls le CTO, Harness et Archi écrivent un CLAUDE.md (14/10, 18/11)
+  consignes  PreToolUse — seuls le CTO et les gardiens du poste écrivent un CLAUDE.md
   contournement PreToolUse/Bash, PowerShell, Edit, Write — pas d'essai affaibli, de
                vérification sautée ou maquillée, d'erreur avalée (0.20.7)
   rafale       PreToolUse/Bash, PowerShell — pas de copie git allégée (--filter), pas de
@@ -199,7 +198,6 @@ APPELÉES PAR LE HARNAIS (chacune lit sa charge JSON sur l'entrée standard) :
   coffre-app   PreToolUse/Bash, PowerShell, Read, Grep, Edit, Write — le dépôt de sauvegarde et le
                coffre de HUD hors d'atteinte des agents (1.3.0)
   droits       PreToolUse, sous Antigravity seulement — les refus des réglages du projet (0.20.2)
-  taches       Stop — les tâches Notion citées par les commits du tour sont à jour (0.19.2)
   sous-agent   PreToolUse/Agent, Task, Workflow — pas de sous-agent qui lit des images ou un
                lot de plus de 30 éléments sans l'accord de l'humain (0.19.3)
   ouverture    PreToolUse/start_session, hand_off_to_session — un agent qui a déjà une
@@ -210,8 +208,6 @@ APPELÉES PAR LE HARNAIS (chacune lit sa charge JSON sur l'entrée standard) :
                accusé de réception ne part pas : il coûte deux tours (0.21.2)
   envoi        PreToolUse/Bash, PowerShell — un push, ou un merge vers la branche
                principale, attend le clic de l'humain ; le commit reste libre (0.19.18)
-  blocage      Notification — une fenêtre de confirmation qui attend : une ligne à l'agent
-               nommé par HARNAIS_GUICHET, s'il veille (0.20.5)
   versions   la version du harnais chargée par chaque agent à son démarrage
   verifie      [versions|marche] [--json] — une vérification de la liste du CTO, résultat
                daté dans ~/.claude/verifications/ (forme commune avec HUD) (0.21.3)
@@ -219,7 +215,6 @@ APPELÉES PAR LE HARNAIS (chacune lit sa charge JSON sur l'entrée standard) :
   relis        [--base REF] [-- CHEMIN…] — relecture du code à contexte neuf : le contrôle
                de l'étape « Contre-expertise » des parcours de code (0 = CONFIRME)
   diagnostic   ce que je trouve, ce que je ne trouve pas, et par quel shell
-  carnet-essai un banc du carnet, pour les contrôles
   todo-blocs   les blocs du todo tels que la fin de tour les lit (JSON)
   parcours     [range [TODO] [--go] | etat [DOSSIER] [--json]] — l'étape en cours du parcours de la todo ; `range` sort
                les tâches faites et un parcours fini vers todo-fait.md (à blanc par défaut)

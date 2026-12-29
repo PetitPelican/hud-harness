@@ -160,5 +160,80 @@ class CasLimites(unittest.TestCase):
         self.assertEqual(_lire(f)["note"]["n"], 1)
 
 
+class RegistreEntier(unittest.TestCase):
+    """Le registre écrit, en entier, après une suite d'appels. Repris du contrôle à témoin
+    figé `diff-usage.py`, retiré le 28/12/2026 : mêmes charges, mêmes comptes."""
+
+    def setUp(self):
+        d = tempfile.mkdtemp(prefix="essai-usage-entier-")
+        self.addCleanup(shutil.rmtree, d, True)
+        self.mem = os.path.join(d, ".claude", "projects", "un-projet", "memory")
+        os.makedirs(self.mem)
+        # Une commande shell écrit ses chemins à barres obliques, même sous Windows.
+        self.m = self.mem.replace(os.sep, "/")
+        p = mock.patch.object(usage, "_aujourdhui", return_value="2026-12-28")
+        p.start()
+        self.addCleanup(p.stop)
+
+    def joue(self, *charges):
+        for c in charges:
+            usage.main(json.dumps(c))
+        f = os.path.join(self.mem, ".usage.json")
+        return _lire(f) if os.path.exists(f) else {}
+
+    def lu(self, chemin, sess="s1", cote="tool_response"):
+        return {"tool_name": "Read", "session_id": sess, cote: {"file_path": chemin}}
+
+    def sh(self, cmd, sortie=""):
+        return {"tool_name": "Bash", "session_id": "s1", "tool_input": {"command": cmd},
+                "tool_response": {"stdout": sortie}}
+
+    def peuple(self, *noms):
+        for n in noms:
+            with open(os.path.join(self.mem, n + ".md"), "w", encoding="utf-8") as h:
+                h.write("---\nname: %s\n---\n" % n)
+
+    @staticmethod
+    def note(n):
+        return {"n": n, "vu": "2026-12-28"}
+
+    def test_la_voie_de_l_outil_de_lecture(self):
+        m = self.m
+        v = self.joue(self.lu(m + "/une-note.md"), self.lu(m + "/une-note.md"),
+                      self.lu(m + "/une-note.md", cote="tool_input"), self.lu(m + "/AUTRE-note.md"),
+                      self.lu(m + "/MEMORY.md"), self.lu(m + "/memory.MD"), self.lu(m + "/une-note.txt"),
+                      self.lu("/ailleurs/une-note.md"), self.lu(m + "/accentuée-é.md"),
+                      self.lu(m + "/dans-une-autre-session.md", sess="s2"),
+                      {"tool_name": "Read"}, {"pas": "du json attendu"})
+        self.assertEqual(v, {
+            "une-note": self.note(3), "AUTRE-note": self.note(1), "accentuée-é": self.note(1),
+            "dans-une-autre-session": self.note(1),
+            "_encours": {"s1": ["une-note", "AUTRE-note", "accentuée-é"], "s2": ["dans-une-autre-session"]}})
+
+    def test_la_voie_du_shell(self):
+        m = self.m
+        self.peuple("une-note", "AUTRE-note", "accentuée-é", "jamais-lue", "MEMORY", *["n%02d" % i for i in range(6)])
+        v = self.joue(
+            self.sh("cat %s/une-note.md" % m), self.sh("sed -n 1,5p %s/une-note.md" % m),
+            self.sh("cat > %s/jamais-lue.md <<EOF" % m), self.sh("echo x >> %s/jamais-lue.md" % m),
+            self.sh('grep -l x "$M"/*.md', "%s/AUTRE-note.md\n%s/accentuée-é.md" % (m, m)),
+            self.sh("ls %s/" % m, "\n".join("%s/n%02d.md" % (m, i) for i in range(6))),
+            self.sh("cat %s/MEMORY.md" % m), self.sh("cat /ailleurs/une-note.md"),
+            self.sh("cat %s/fantome.md" % m), {"tool_name": "Bash", "session_id": "s1"})
+        self.assertEqual(v, {
+            "une-note": self.note(2), "AUTRE-note": self.note(1), "accentuée-é": self.note(1),
+            "_encours": {"s1": ["une-note", "AUTRE-note", "accentuée-é"]}})
+
+    def test_une_note_citee_et_affichee_ne_compte_qu_une_fois(self):
+        self.peuple("une-note")
+        chemin = self.m + "/une-note.md"
+        self.assertEqual(self.joue(self.sh("ls %s" % chemin, chemin))["une-note"], self.note(1))
+
+    def test_le_registre_de_session_garde_les_quarante_dernieres(self):
+        v = self.joue(*[self.lu("%s/n%02d.md" % (self.m, i)) for i in range(45)])
+        self.assertEqual(v["_encours"], {"s1": ["n%02d" % i for i in range(5, 45)]})
+        self.assertEqual({k for k in v if k != "_encours"}, {"n%02d" % i for i in range(45)})
+
+
 if __name__ == "__main__":
     unittest.main()

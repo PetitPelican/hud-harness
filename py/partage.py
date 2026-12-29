@@ -134,6 +134,8 @@ def hors_git(esp):
         return False
     if not os.path.isabs(chemin):
         chemin = os.path.join(esp, chemin)
+    if not memoire.dossier_info(chemin):
+        return False
     try:
         rel = os.path.relpath(os.path.realpath(esp), os.path.realpath(top)).replace(os.sep, "/")
     except ValueError:
@@ -150,7 +152,6 @@ def hors_git(esp):
     manque = [v for v in voulues if v not in deja]
     if manque:
         try:
-            os.makedirs(os.path.dirname(chemin), exist_ok=True)
             with open(chemin, "a", encoding="utf-8", newline="") as h:
                 h.write("\n# l'index du dossier partagé : régénéré par chaque poste, jamais versionné\n")
                 for v in manque:

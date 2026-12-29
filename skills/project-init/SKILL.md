@@ -167,4 +167,3 @@ valeur ; jamais ouvert, cité, résumé ni publié ensuite.
 - Ne jamais écraser un fichier qui ne porte plus « À REMPLIR ».
 - Ne jamais écrire une valeur de secret, ni ce qui identifie quelqu'un, dans un
   fichier suivi par git.
-- Le site de doc est une proposition (`/publish-docs`), jamais un préalable.

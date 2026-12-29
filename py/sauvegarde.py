@@ -14,13 +14,17 @@ l'empreinte sont dites, jamais la valeur), une mention que le poste interdit
 trop gros ou binaire.
 
     harnais sauvegarde inventaire [--racine R] [--json]
-    harnais sauvegarde preparer   --racine R --depot-local D --agents a,b [--go] [--json]
+    harnais sauvegarde preparer   --racine R --depot-local D --agents a,b [--tete-distante C|aucune] [--go] [--json]
     harnais sauvegarde restaurer  --depuis D --racine R [--agents a,b] [--go] [--json]
     harnais sauvegarde envoyer    --depot-local D --url https://… [--vu ARBRE] [--json]
 
 `preparer` recopie les agents choisis dans le dépôt local et y fait un commit ;
 `restaurer` remet un dépôt de sauvegarde sur un poste. Les deux sont à blanc sans
-`--go`. Aucun agent ne part sans être nommé par `--agents` (le choix de l'humain,
+`--go`. CE QUI PART EST CE QUI EST CHOISI ET MONTRÉ (contre-expertise du 29/12/2026) : un
+agent décoché sort du dépôt, et ce qui n'est pas encore parti tient en UN commit, posé sur le
+dernier envoyé ; l'historique ne porte donc jamais un état que l'humain n'a pas vu. Après un
+envoi dont la réponse s'est perdue, `preparer` refuse tant qu'on ne lui dit pas la tête du
+distant, relue (`--tete-distante`, code `tete_distante_requise`). Aucun agent ne part sans être nommé par `--agents` (le choix de l'humain,
 dans HUD). Un agent que le poste exclut (`~/.claude/harnais-sauvegarde-exclus`, une
 clé par ligne) n'est jamais lu, `brain/local/` jamais emporté. Avant chaque commit, le
 contenu indexé est relu contre les secrets et les listes locales : une touche, et rien
@@ -31,7 +35,8 @@ contourné.
 gardes de sécurité du 27-28/12) pousse la branche `main` vers l'adresse https donnée,
 refspec explicite, jamais forcé. L'identification est réglée par l'application dans la
 configuration locale du dépôt ; rien ne passe par un argument ni une variable. Au premier
-envoi, l'empreinte de l'arbre montré à l'humain doit égaler celle qui part.
+envoi, l'empreinte de l'arbre montré à l'humain doit égaler celle qui part. Tout ce qui part
+est relu juste avant, avec les listes du jour.
 """
 import datetime
 import glob
@@ -353,7 +358,7 @@ def _lis_manifeste(depot):
 _ENV_GIT_ECARTE = re.compile(
     r"^GIT_(CONFIG.*|DIR|WORK_TREE|INDEX_FILE|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|COMMON_DIR|"
     r"NAMESPACE|SSL_.*|SSH.*|PROXY_.*|EXEC_PATH|TEMPLATE_DIR|EXTERNAL_DIFF|TRACE.*|CURL_VERBOSE|"
-    r"ALLOW_PROTOCOL|AUTHOR_.*|COMMITTER_.*)$", re.IGNORECASE)
+    r"ALLOW_PROTOCOL|GRAFT_FILE|SHALLOW_FILE|REPLACE_REF_BASE|NO_REPLACE_OBJECTS|AUTHOR_.*|COMMITTER_.*)$", re.IGNORECASE)
 
 
 def _env_git():
@@ -365,6 +370,8 @@ def _env_git():
     e = {k: v for k, v in os.environ.items() if not _ENV_GIT_ECARTE.match(k)}
     e["GIT_CONFIG_NOSYSTEM"] = "1"
     e["GIT_CONFIG_GLOBAL"] = os.devnull
+    # Un objet remplacé (`refs/replace`) ferait montrer une histoire et en envoyer une autre.
+    e["GIT_NO_REPLACE_OBJECTS"] = "1"
     if os.name == "nt":
         e.update(GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0="http.sslBackend", GIT_CONFIG_VALUE_0="schannel")
     return e
@@ -451,25 +458,28 @@ def _contenu(depot):
     return sorted(x for x in r.stdout.split("\0") if x) if r.returncode == 0 else []
 
 
-def scanne_index(depot, maison=None):
-    """Le contenu INDEXÉ qui entrerait au prochain commit, relu juste avant lui : chemins et
-    octets, contre les secrets et les listes locales du poste. Rend les touches (chemin,
+def _git_sur(depot, *a, entree=None):
+    """Un appel git dont dépend ce qui part : son échec arrête tout, il ne se lit pas « vide »."""
+    r = _git(depot, *a, entree=entree)
+    if r.returncode:
+        raise ValueError("git %s a échoué : %s" % (a[0], _propre(r.stderr or r.stdout)))
+    return r.stdout
+
+
+def _parents(depot, commit):
+    """Les parents écrits DANS le commit : ni greffe ni histoire tronquée ne les cache."""
+    tete = _git_sur(depot, "cat-file", "commit", commit).split("\n\n", 1)[0]
+    return [l.split()[1] for l in tete.split("\n") if l.startswith("parent ")]
+
+
+def scanne(depot, base, arbre, maison=None):
+    """Le contenu de `arbre` que le commit `base` ne porte pas (tout, sans `base`) : chemins et
+    octets, relus contre les secrets et les listes locales du poste. Rend les touches (chemin,
     liste), jamais le terme trouvé."""
-    r = _git(depot, "diff", "--cached", "--raw", "-z", "--no-abbrev", "--diff-filter=ACMRT")
-    morceaux = r.stdout.split("\0")
-    entrees = []
-    i = 0
-    while i + 1 < len(morceaux):
-        tete, chemin = morceaux[i], morceaux[i + 1]
-        champs = tete.split()
-        if not tete.startswith(":") or len(champs) < 5:
-            i += 1
-            continue
-        if champs[4][:1] in ("R", "C"):   # renommé ou copié : l'ancien chemin, puis le neuf
-            chemin = morceaux[i + 2] if i + 2 < len(morceaux) else chemin
-            i += 1
-        entrees.append((champs[3], chemin))
-        i += 2
+    avant = (base + "^{tree}") if base else _git_sur(depot, "mktree", entree="").strip()
+    morceaux = _git_sur(depot, "diff-tree", "-r", "--raw", "-z", "--no-abbrev", "--no-renames",
+                        "--diff-filter=d", avant, arbre).split("\0")
+    entrees = [(tete.split()[3], chemin) for tete, chemin in zip(morceaux[::2], morceaux[1::2])]
     if not entrees:
         return []
     lot = _git_octets(depot, "cat-file", "--batch",
@@ -492,6 +502,64 @@ def scanne_index(depot, maison=None):
         elif any(m.search(chemin) or m.search(texte) for m in motifs):
             touches.append({"chemin": chemin, "liste": "mentions du poste"})
     return touches
+
+
+class TeteDistanteRequise(ValueError):
+    """Un envoi a pu arriver sans que sa réponse revienne : on ne refond pas à l'aveugle."""
+    code = "tete_distante_requise"
+
+
+ETAT_ENVOI = "harnais-envoi.json"
+
+
+def etat_envoi(depot):
+    """{envoye, tente} : le dernier commit que le distant a, et celui dont l'envoi est parti
+    sans réponse sûre. None : on ne sait pas (état illisible, ou journal d'une version d'avant
+    qui a pu envoyer)."""
+    try:
+        with open(os.path.join(_gitdir(depot), ETAT_ENVOI), encoding="utf-8") as h:
+            e = json.load(h)
+        return {"envoye": e["envoye"], "tente": e["tente"]}
+    except FileNotFoundError:
+        pass
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    try:
+        with open(os.path.join(_gitdir(depot), JOURNAL_ENVOIS), encoding="utf-8") as h:
+            lignes = [json.loads(l) for l in h if l.strip()]
+        if any(l.get("premier") is not None and l.get("etat") != "a_voir" for l in lignes):
+            return None
+    except FileNotFoundError:
+        pass
+    except (OSError, ValueError, AttributeError):
+        return None
+    return {"envoye": None, "tente": None}
+
+
+def _note_envoi(depot, envoye, tente=None):
+    p = os.path.join(_gitdir(depot), ETAT_ENVOI)
+    with open(p + ".neuf", "w", encoding="utf-8", newline="\n") as h:
+        json.dump({"envoye": envoye, "tente": tente}, h)
+    os.replace(p + ".neuf", p)
+
+
+def _base(depot, tete_distante=None):
+    """Le commit sur lequel poser ce qui n'est pas encore parti, ou None (rien n'est parti)."""
+    if tete_distante is None:
+        e = etat_envoi(depot)
+        if e is None or e["tente"]:
+            raise TeteDistanteRequise("un envoi précédent a pu arriver sans que sa réponse revienne : relire la tête "
+                                      "du dépôt distant et la donner (--tete-distante <commit>, ou « aucune »)")
+        return e["envoye"]
+    if tete_distante == "aucune":
+        _note_envoi(depot, None)
+        return None
+    if not re.match(r"^[0-9a-f]{40}([0-9a-f]{24})?$", tete_distante):
+        raise ValueError("--tete-distante attend un commit entier, ou « aucune »")
+    if _git(depot, "merge-base", "--is-ancestor", tete_distante, "HEAD").returncode:
+        raise ValueError("le distant porte un commit que ce poste n'a pas envoyé : jamais écrasé, à regarder")
+    _note_envoi(depot, tete_distante)
+    return tete_distante
 
 
 def _identite(depot):
@@ -517,9 +585,10 @@ def _cles(agents):
     return [x.strip().strip("/").replace("\\", "/") for x in (agents or "").split(",") if x.strip()]
 
 
-def preparer(racine, depot, choisis, maison=None, go=False):
-    """Recopie les unités choisies dans le dépôt local et y fait un commit (`go`), ou dit
-    ce qui serait fait. Une unité non choisie n'est ni lue ni retirée du dépôt."""
+def preparer(racine, depot, choisis, maison=None, go=False, tete_distante=None):
+    """Recopie les unités choisies dans le dépôt local (`go`), ou dit ce qui serait fait. Une
+    unité non choisie n'est pas lue, et sort du dépôt. Ce qui n'est pas encore parti est refondu
+    en un seul commit, posé sur le dernier envoyé."""
     maison = maison or socle.maison()
     depot = os.path.abspath(depot)
     for interdit in (racine, maison and os.path.join(maison, ".claude")):
@@ -527,17 +596,22 @@ def preparer(racine, depot, choisis, maison=None, go=False):
             raise ValueError("le dépôt de sauvegarde ne peut pas être dans %s" % interdit)
     out = {"format": 1, "depot": depot, "go": bool(go), "unites": [], "inconnus": [], "exclus_poste": [],
            "commit": None, "rien_de_neuf": True, "rien_coche": not choisis, "bloque": [],
+           "base": None, "retirees": [],
            "arbre": None, "contenu": []}
     if not choisis:
         return out
+    if go:
+        _oublie_trace(depot)   # tant que celle-ci n'est pas au bout, la précédente ne part plus
     inv = inventaire(racine, maison)
     par_cle = {u["cle"]: u for u in inv["unites"]}
     out["inconnus"] = [c for c in choisis if c not in par_cle]
     out["exclus_poste"] = [c for c in choisis if c in par_cle and par_cle[c].get("exclu_poste")]
     motifs = mentions(maison)
     ancien = _lis_manifeste(depot)
-    neuf = {"format": 1, "unites": dict(ancien["unites"]), "paquets": ancien.get("paquets", [])}
-    a_ecrire, a_retirer = [], []
+    # Choisie mais introuvable sur le poste : sa dernière copie reste, c'est là qu'elle sert.
+    neuf = {"format": 1, "unites": {c: ancien["unites"][c] for c in out["inconnus"] if c in ancien["unites"]},
+            "paquets": []}
+    a_ecrire = []
     for cle in [c for c in choisis if c in par_cle and not par_cle[c].get("exclu_poste")]:
         u = par_cle[cle]
         pre = _prefixe(cle)
@@ -552,16 +626,16 @@ def preparer(racine, depot, choisis, maison=None, go=False):
                 ecartes.append({"chemin": f["chemin"], "motif": raison})
         avant = (ancien["unites"].get(cle) or {}).get("fichiers") or []
         retires = sorted(set(x for x in avant if _sur(x)) - set(retenus))
-        a_retirer += [pre + "/" + x for x in retires]
         neuf["unites"][cle] = {"nom": u["nom"], "sorte": u["sorte"], "fichiers": retenus}
         if cle == COMPTE:
             neuf["paquets"] = u.get("paquets", [])
         out["unites"].append({"cle": cle, "nom": u["nom"], "sorte": u["sorte"], "retenus": retenus,
                               "ecartes": ecartes, "retires": retires})
+    out["retirees"] = sorted(set(ancien["unites"]) - set(neuf["unites"]))
     if not go:
         out["rien_de_neuf"] = None   # à blanc : on ne le sait qu'en écrivant
         return out
-    if not out["unites"]:
+    if not out["unites"] and not os.path.isdir(os.path.join(depot, ".git")):
         return out
     _ouvre_depot(depot)
     etrangeres = cles_locales_refusees(depot)
@@ -576,8 +650,12 @@ def preparer(racine, depot, choisis, maison=None, go=False):
     if etrangers:
         raise ValueError("le dépôt de sauvegarde a des changements qui ne viennent pas de la sauvegarde "
                          "(%s) : rien n'est écrit, à regarder" % ", ".join(etrangers[:10]))
-    touches = [rel for rel, _ in a_ecrire] + a_retirer + [MANIFESTE]
+    out["base"] = base = _base(depot, tete_distante)
     suivis = set(_contenu(depot))
+    voulus = {rel for rel, _ in a_ecrire} | {MANIFESTE} | {
+        _prefixe(c) + "/" + f for c in out["inconnus"] for f in (neuf["unites"].get(c) or {}).get("fichiers") or []}
+    a_retirer = sorted(suivis - voulus)
+    touches = [rel for rel, _ in a_ecrire] + a_retirer + [MANIFESTE]
     try:
         for rel, brut in a_ecrire:
             p = os.path.join(depot, *rel.split("/"))
@@ -597,29 +675,40 @@ def preparer(racine, depot, choisis, maison=None, go=False):
                  entree="".join(":(literal)" + x + "\0" for x in indexes))
         if r.returncode:
             raise ValueError("git add a échoué : %s" % r.stderr.strip())
-        if _git(depot, "diff", "--cached", "--quiet").returncode == 0:
-            _trace(depot)
-            out["arbre"], out["contenu"] = _arbre(depot), _contenu(depot)
-            return out
-        out["bloque"] = scanne_index(depot, maison)
+        arbre = _git_sur(depot, "write-tree").strip()
+        out["bloque"] = scanne(depot, base, arbre, maison)
         if out["bloque"]:
             _remets(depot, touches, suivis)
             out["rien_de_neuf"] = None
             out["arbre"], out["contenu"] = _arbre(depot), _contenu(depot)
             return out
-        quand = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
-        noms = ", ".join(x["nom"] for x in out["unites"])
-        r = _git(depot, *(_identite(depot) + ["commit", "-q", "-m", "Sauvegarde du %s : %s" % (quand, noms)]))
-        if r.returncode:
-            raise ValueError("git commit a échoué : %s" % (r.stderr.strip() or r.stdout.strip()))
+        tete = _git(depot, "rev-parse", "--verify", "-q", "HEAD").stdout.strip()
+        if base and arbre == _git_sur(depot, "rev-parse", base + "^{tree}").strip():
+            neuve = base   # revenu à ce qui est déjà parti
+        elif tete and arbre == _arbre(depot) and _parents(depot, tete) == ([base] if base else []):
+            neuve = tete
+        else:
+            quand = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
+            noms = ", ".join(x["nom"] for x in out["unites"])
+            neuve = out["commit"] = _git_sur(depot, *(
+                _identite(depot) + ["commit-tree", arbre] + (["-p", base] if base else [])
+                + ["-m", "Sauvegarde du %s : %s" % (quand, noms)])).strip()
+            out["rien_de_neuf"] = False
+        if neuve != tete:
+            _git_sur(depot, "update-ref", "HEAD", neuve)
     except BaseException:
         _remets(depot, touches, suivis)
         raise
-    out["commit"] = _git(depot, "rev-parse", "HEAD").stdout.strip()
-    out["rien_de_neuf"] = False
     _trace(depot)
     out["arbre"], out["contenu"] = _arbre(depot), _contenu(depot)
     return out
+
+
+def _oublie_trace(depot):
+    try:
+        os.remove(os.path.join(_gitdir(depot), TRACE_PREPARER))
+    except (FileNotFoundError, NotADirectoryError):
+        pass
 
 
 def _trace(depot):
@@ -727,6 +816,8 @@ def _terminal_preparer(r):
             print("    écarté : %s — %s" % (e["chemin"], e["motif"]))
     for c in r["inconnus"]:
         print("inconnu : %s" % c)
+    for c in r["retirees"]:
+        print("plus choisi, sort de la sauvegarde : %s" % c)
     if not r["go"]:
         print("à blanc : rien d'écrit — `--go` pour écrire dans %s" % r["depot"])
     elif r["commit"]:
@@ -760,6 +851,8 @@ _REJETE = ("[rejected]", "non-fast-forward", "fetch first", "failed to push some
 _IDENT = ("authentication failed", "could not read username", "permission denied", "403",
           "access denied", "invalid username or password", "terminal prompts disabled",
           "repository not found", "401")
+# La poussée a pu être appliquée avant la coupure : ni un refus, ni un échec sûr.
+_COUPE = ("rpc failed", "hung up unexpectedly", "unexpected disconnect")
 _RESEAU = ("could not resolve host", "unable to access", "timed out", "connection refused",
            "connection reset", "network is unreachable", "failed to connect", "operation timed out")
 
@@ -807,6 +900,8 @@ def _classe(code, sortie, erreur):
     bas = tout.lower()
     if code == 0:
         return ("rien", "le distant a déjà ce commit") if "[up to date]" in bas else ("ok", None)
+    if any(x in bas for x in _COUPE):   # avant le refus : git ajoute « failed to push some refs »
+        return "en_retard", "connexion coupée par le distant : arrivé ou non, à relire (%s)" % _propre(erreur)
     if any(x in bas for x in _REJETE):
         return "refuse", "le distant a des commits que ce poste n'a pas : jamais écrasé, à regarder"
     if any(x in bas for x in _IDENT):
@@ -858,7 +953,7 @@ def envoyer(depot, url=None, vu=None, maison=None, schemas=("https",)):
     locale du dépôt : rien n'est reçu ici."""
     depot = os.path.abspath(depot)
     out = {"format": 1, "depot": depot, "etat": None, "commit": None, "arbre": None, "raison": None,
-           "prive": None, "premier": None}
+           "prive": None, "premier": None, "distant": None, "bloque": [], "pousse": False}
     quand = datetime.datetime.now().isoformat(timespec="seconds")
 
     def fin(etat, raison=None, fichiers=None):
@@ -866,7 +961,7 @@ def envoyer(depot, url=None, vu=None, maison=None, schemas=("https",)):
         if os.path.isdir(os.path.join(depot, ".git")):
             _journal(depot, {"quand": quand, "url": _propre(url or ""), "etat": etat, "raison": raison,
                              "commit": out["commit"], "arbre": out["arbre"], "premier": out["premier"],
-                             "fichiers": fichiers})
+                             "pousse": out["pousse"], "fichiers": fichiers})
         return out
 
     if not os.path.isdir(os.path.join(depot, ".git")):
@@ -899,6 +994,8 @@ def envoyer(depot, url=None, vu=None, maison=None, schemas=("https",)):
             trace = h.read().strip()
     except OSError:
         trace = ""
+    if not trace:
+        return fin("refuse", "la dernière préparation n'est pas allée au bout : refaire l'aperçu")
     if trace != commit:
         return fin("refuse", "le dernier commit du dépôt local ne vient pas de la sauvegarde : à regarder")
     if _git(depot, "symbolic-ref", "--short", "-q", "HEAD").stdout.strip() != BRANCHE:
@@ -917,25 +1014,46 @@ def envoyer(depot, url=None, vu=None, maison=None, schemas=("https",)):
         etat, raison = _classe(lu.returncode, lu.stdout, lu.stderr)
         return fin(etat if etat != "ok" else "refuse", raison)
     distant = (lu.stdout.split() or [""])[0]
-    out["premier"] = not distant
+    out["premier"], out["distant"] = not distant, distant or None
+    if distant and _git(depot, "merge-base", "--is-ancestor", distant, commit).returncode:
+        return fin("refuse", "le distant a des commits que ce poste n'a pas : jamais écrasé, à regarder")
+    try:
+        _note_envoi(depot, distant or None)   # le distant vient d'être relu : il fait foi
+        if distant == commit:
+            return fin("rien", "le distant a déjà ce commit")
+        if _parents(depot, commit) != ([distant] if distant else []):
+            return fin("refuse", "des préparations intermédiaires partiraient avec celle-ci : refaire l'aperçu")
+        out["bloque"] = scanne(depot, distant, commit + "^{tree}", maison)
+        message = _git_sur(depot, "cat-file", "commit", commit)
+    except (OSError, ValueError) as e:
+        return fin("refuse", "ce qui partirait n'a pas pu être relu : %s" % _propre(str(e)))
+    if coffre.cles(message) or any(m.search(message) for m in mentions(maison)):
+        out["bloque"].append({"chemin": "(message du commit)", "liste": "secret ou mention du poste"})
+    if out["bloque"]:
+        return fin("refuse", "%d élément(s) de ce qui partirait sont interdits par les listes du jour : refaire l'aperçu"
+                   % len(out["bloque"]))
     if vu and vu != out["arbre"]:
         return fin("refuse", "ce qui a été vu n'est plus ce qui partirait : refaire l'aperçu")
     if out["premier"] and not vu:
         return fin("a_voir", "premier envoi : l'historique git est définitif, ce qui part doit être vu d'abord")
-    try:
+    try:   # noté AVANT : une réponse perdue se voit, et rien n'est refondu sans relire le distant
+        _note_envoi(depot, distant or None, commit)
+    except OSError as e:
+        return fin("refuse", "l'envoi n'a pas pu être noté, rien n'est parti : %s" % e)
+    out["pousse"] = True   # dès ici, « rien n'est parti » ne se dit plus sans relire le distant
+    try:   # le commit relu, nommé : pas une branche qui aurait bougé depuis
         r = subprocess.run(["git", "-C", depot, "push", "--porcelain", url,
-                            "refs/heads/%s:refs/heads/%s" % (BRANCHE, BRANCHE)], capture_output=True,
+                            "%s:refs/heads/%s" % (commit, BRANCHE)], capture_output=True,
                            text=True, encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL,
                            env=_env_envoi(), timeout=180)
     except subprocess.TimeoutExpired:
-        return fin("en_retard", "le distant n'a pas répondu en 3 minutes : la sauvegarde reste sur le poste")
+        return fin("en_retard", "le distant n'a pas répondu en 3 minutes : arrivé ou non, à relire")
     etat, raison = _classe(r.returncode, r.stdout, r.stderr)
     fichiers = None
-    if etat == "ok":
-        if not distant:
-            fichiers = _contenu(depot)
-        elif _git(depot, "cat-file", "-e", distant + "^{commit}").returncode == 0:
-            fichiers = [x for x in _git(depot, "diff", "--name-only", "-z", distant, commit).stdout.split("\0") if x]
+    if etat in ("ok", "rien"):
+        _note_envoi(depot, commit)
+        fichiers = [x for x in _git(depot, "diff", "--name-only", "-z", distant, commit).stdout.split("\0") if x] \
+            if distant else _contenu(depot)
     return fin(etat, raison, fichiers)
 
 
@@ -949,12 +1067,14 @@ def _terminal_envoyer(r):
 
 AIDE = (
     "harnais sauvegarde inventaire [--racine R] [--json]\n"
-    "harnais sauvegarde preparer   --racine R --depot-local D --agents a,b [--go] [--json]\n"
+    "harnais sauvegarde preparer   --racine R --depot-local D --agents a,b [--tete-distante C|aucune] [--go] [--json]\n"
     "harnais sauvegarde restaurer  --depuis D --racine R [--agents a,b] [--go] [--json]\n"
     "harnais sauvegarde envoyer    --depot-local D --url https://… [--vu ARBRE] [--json]\n\n"
     "inventaire : ce que la sauvegarde emporterait, agent par agent, et ce qui reste sur le\n"
     "poste avec sa raison. preparer : recopie les agents nommés (leur clé, dite par\n"
-    "l'inventaire ; `compte` pour le compte) dans le dépôt local et y fait un commit.\n"
+    "l'inventaire ; `compte` pour le compte) dans le dépôt local, en retire les autres,\n"
+    "et tient ce qui n'est pas encore parti en un seul commit ; --tete-distante : la tête du\n"
+    "distant, relue, demandée après un envoi dont la réponse s'est perdue.\n"
     "restaurer : remet une sauvegarde sur ce poste. À blanc sans --go. envoyer : pousse la\n"
     "branche main du dépôt local vers l'adresse donnée, jamais forcé ; un distant public,\n"
     "un crochet git posé, un commit qui ne vient pas de la sauvegarde sont refusés ; au\n"
@@ -996,7 +1116,8 @@ def main(args):
             if not depot or agents is None:
                 sys.stderr.write("harnais sauvegarde preparer : --depot-local et --agents sont requis\n")
                 return 2
-            r = preparer(racine, vue.developpe(depot), _cles(agents), go=go)
+            r = preparer(racine, vue.developpe(depot), _cles(agents), go=go,
+                         tete_distante=vue.valeur(args, "--tete-distante"))
             montre = _terminal_preparer
         else:
             depot = vue.valeur(args, "--depuis")
@@ -1008,7 +1129,8 @@ def main(args):
             montre = _terminal_restaurer
     except (ValueError, OSError, subprocess.SubprocessError) as e:
         if en_json:
-            sys.stdout.write(json.dumps({"format": 1, "erreur": str(e)}, ensure_ascii=True) + "\n")
+            sys.stdout.write(json.dumps(dict({"format": 1, "erreur": str(e)}, **({"code": e.code} if hasattr(e, "code") else {})),
+                                        ensure_ascii=True) + "\n")
         else:
             sys.stderr.write("harnais sauvegarde %s : %s\n" % (verbe, e))
         return 1

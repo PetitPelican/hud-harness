@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""REFAIT LES NEUF TÉMOINS FIGÉS — le seul geste qui appelle encore `python3`.
+"""REFAIT LES TÉMOINS FIGÉS — le seul geste qui appelle encore `python3`.
 
     python3 controles/geler-les-temoins.py [<dossier de travail>]
 
@@ -68,8 +68,8 @@ def restaure_les_hooks():
 
 A_RETIRER = restaure_les_hooks()
 
-T = ["diff-usage.py", "diff-journal.py", "diff-memoire.py", "diff-mindguard.py",
-     "diff-carnet.py", "diff-briefing.py", "diff-briefing-mem.py",
+T = ["diff-memoire.py",
+     "diff-briefing.py", "diff-briefing-mem.py",
      "diff-attente.py", "diff-attente-memoire.py"]
 
 rates = []

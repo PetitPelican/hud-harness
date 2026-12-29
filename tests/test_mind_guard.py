@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import env_windows  # noqa: E402
@@ -261,6 +262,124 @@ class Faits(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr.decode("utf-8", "replace"))
 
 
+class Verdicts(unittest.TestCase):
+    """Les cas de l'ancien contrôle à témoin figé, retiré le 29/12/2026, sur un projet
+    à `brain/` : des refus ET des passages, chacun jugé sur son motif."""
+
+    git = Faits.git
+    COMMIT = "git commit -m x"
+
+    @classmethod
+    def setUpClass(cls):
+        cls.d = os.path.realpath(tempfile.mkdtemp(prefix="mind-guard-verdicts-"))
+        cls.addClassCleanup(shutil.rmtree, cls.d, True)
+        cls.sain, cls.autre = (cls.projet(cls(), n) for n in ("sain", "autre"))
+
+    def setUp(self):
+        import socle
+        self.p = self.sain
+        for patch in (mock.patch.object(socle, "profil_expert", lambda *a: False),
+                      mock.patch.object(mind_guard, "_cwd", lambda depart: self.ou or depart)):
+            patch.start()
+            self.addCleanup(patch.stop)
+        self.ou = None
+        for d in (self.sain, self.autre):
+            self.addCleanup(self.git, d, "reset", "-q", "--hard")
+
+    def projet(self, nom):
+        p = os.path.join(self.d, nom)
+        os.makedirs(p)
+        self.git(p, "init", "-q", "-b", "main")
+        self.pose(p, etat=self.etat(maj="2026-01-01"), cap="---\ncap: x\n---\n")
+        self.git(p, "commit", "-qm", "init")
+        return p
+
+    @staticmethod
+    def etat(maj=None, champs="sante: vert\njalon: x\n"):
+        return "---\nmaj: %s\n%s---\n\ntexte\n" % (maj or aujourd_hui(), champs)
+
+    def pose(self, p, etat=None, cap=None, code=None):
+        for f, t in (("brain/mind/state.md", etat), ("brain/fact/base.md", cap), ("src/a.ts", code)):
+            if t is not None:
+                f = os.path.join(p, f)
+                os.makedirs(os.path.dirname(f), exist_ok=True)
+                with open(f, "w", encoding="utf-8", newline="") as h:
+                    h.write(t)
+        self.git(p, "add", "-A")
+
+    def juge(self, commande=COMMIT):
+        return mind_guard.juge(json.dumps({"tool_name": "Bash", "tool_input": {"command": commande}}), self.p)
+
+    def test_du_code_avec_un_etat_frais_passe_et_sans_etat_est_refuse(self):
+        self.pose(self.p, code="const a = 1\n")
+        self.assertIn("(src/a.ts) sans mise à jour de `brain/mind/state.md`", self.juge())
+        self.assertIsNone(self.juge(self.COMMIT + " # mind-ok"))
+        self.pose(self.p, etat=self.etat())
+        self.assertIsNone(self.juge())
+
+    def test_un_etat_illisible_est_refuse_meme_sans_code(self):
+        for etat, dit in (("pas d'en-tête du tout\n", "il n'a plus d'en-tête `---`"),
+                          (self.etat(champs=""), "il lui manque `sante:`, `jalon:`")):
+            self.pose(self.p, etat=etat)
+            m = self.juge()
+            self.assertIn("`brain/mind/state.md` ne serait plus lisible par le tableau de bord", m)
+            self.assertIn(dit, m)
+            self.assertIn("(`git add brain/mind/state.md`)", m)
+            self.assertIsNone(self.juge(self.COMMIT + " # mind-ok"))
+            self.assertIsNone(self.juge("git status"), "TÉMOIN : ce n'est pas un commit")
+
+    def test_un_etat_date_d_un_autre_jour_n_est_pas_a_jour(self):
+        self.pose(self.p, etat=self.etat(maj="2020-01-01"), code="const a = 1\n")
+        m = self.juge()
+        self.assertIn("n'est pas à jour", m)
+        self.assertIn("`maj:` porte 2020-01-01", m)
+
+    def test_un_etat_frais_sans_code_passe(self):
+        self.pose(self.p, etat=self.etat())
+        self.assertIsNone(self.juge())
+
+    def test_les_faits_ne_s_ouvrent_que_par_leur_mot_en_fin_de_commande(self):
+        self.pose(self.p, etat=self.etat(), cap="---\ncap: ailleurs\n---\n", code="const a = 1\n")
+        for commande in (self.COMMIT, "git commit -m 'fact-ok un jour'", self.COMMIT + " # mind-ok"):
+            self.assertIn("(brain/fact/base.md)", self.juge(commande) or "", commande)
+        self.assertIsNone(self.juge(self.COMMIT + " # fact-ok"))
+
+    def test_un_fichier_de_memoire_non_prevu_se_demande(self):
+        for f, mot, dit in (("brain/fact/journal.md", "fact-neuf", "un fichier de faits que le socle ne prévoit pas"),
+                            ("brain/mind/notes.md", "mind-neuf", "un fichier d'état que le socle ne prévoit pas")):
+            with open(os.path.join(self.p, f), "w", encoding="utf-8") as h:
+                h.write("x\n")
+            self.pose(self.p, etat=self.etat())
+            self.assertIn(dit, self.juge(self.COMMIT + " # fact-ok") or "", f)
+            self.assertIsNone(self.juge(self.COMMIT + " # fact-ok # " + mot), f)
+            self.git(self.p, "reset", "-q", "--hard")
+
+    def test_les_lignes_se_coupent_sans_en_perdre(self):
+        for texte, attendu in (("a\r\nb", ["a", "b"]), ("a\nb\n", ["a", "b"]), ("a\r", ["a\r"]), ("", [])):
+            self.assertEqual(mind_guard._lignes(texte), attendu, repr(texte))
+
+    def test_un_projet_sans_cap_ne_commite_pas_de_code(self):
+        self.pose(self.p, etat=self.etat(), cap="---\nautre: x\n---\n")
+        self.assertIsNone(self.juge(self.COMMIT + " # fact-ok"), "TÉMOIN : sans code, rien à dire")
+        self.pose(self.p, code="const a = 1\n")
+        self.assertIn("`brain/fact/base.md` ne porte pas de `cap:`", self.juge(self.COMMIT + " # fact-ok"))
+
+    def test_le_cap_se_lit_dans_l_index_puis_dans_le_dernier_commit(self):
+        self.git(self.p, "rm", "-q", "--cached", "brain/fact/base.md")
+        self.pose(self.p, etat=self.etat(), code="const a = 1\n")
+        self.git(self.p, "rm", "-q", "--cached", "brain/fact/base.md")
+        self.assertIsNone(self.juge(self.COMMIT + " # fact-ok"), "l'index ne l'a plus, HEAD le porte")
+
+    def test_l_index_juge_est_celui_du_dossier_courant(self):
+        """Deux dépôts : l'agent est déclaré dans l'un, git tourne dans l'autre."""
+        self.pose(self.autre, etat="pas d'en-tête du tout\n")
+        self.p = self.autre
+        self.assertIsNotNone(self.juge(), "TÉMOIN : jugé chez lui, il est refusé")
+        self.pose(self.sain, etat=self.etat(), code="const a = 1\n")
+        self.ou = self.sain
+        self.assertIsNone(self.juge())
+
+
 class Equipe(unittest.TestCase):
     """v3 · « un dossier par agent » : l'agent se tient dans `agents/<nom>/`, qui est
     le dépôt de la MÉMOIRE, et enregistre son code dans `code/`."""
@@ -445,6 +564,7 @@ class CodeImbrique(unittest.TestCase):
             self.assertIn("Mets `brain/mind/state.md` à jour", m)
             self.assertNotIn(".mind/state.md", m)
             self.assertNotIn("git add brain", m)
+            self.assertIn("rien à `git add` ici", m)
 
     def test_etat_recent_laisse_passer(self):
         self.etat(aujourd_hui(), 2000000000)

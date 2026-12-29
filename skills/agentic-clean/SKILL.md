@@ -47,7 +47,7 @@ harnais menage --racine ~/Agentic
 harnais menage --apply
 ```
 
-Le programme est celui du paquet, le même sur Mac et sur Windows — le
+Le programme est celui du paquet, le même sur tout système — le
 briefing d'un projet en donne le chemin exact. Il remplace depuis le 11/09/2026
 le script Python d'avant, qui échouait en silence sur un Windows sans
 interpréteur ; il rend à l'octet ce que rendait ce script. Jusqu'au

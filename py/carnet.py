@@ -717,35 +717,6 @@ def lecture(esp, agent):
     return (o, 0)
 
 
-def essai(args):
-    """`harnais carnet-essai <espace> <json des empreintes>` — rejoue EXACTEMENT
-    la même suite d'écritures que le contrôle différentiel côté Python. Il
-    n'existe que pour ça : sans lui, on ne comparerait que la lecture, et les
-    écritures — arrondis, bornes, ordre des clés — sont justement là où deux
-    implémentations divergent en silence."""
-    import json
-    import nature
-    import sys
-    esp = args[0] if len(args) > 0 else ""
-    try:
-        ids = json.loads(args[1] if len(args) > 1 else "[]")
-        if not (isinstance(ids, list) and all(isinstance(x, str) for x in ids)):
-            ids = []
-    except ValueError:
-        ids = []
-    for i, niveau in enumerate(["mesuré", "observé", "supposé"]):
-        if i < len(ids):
-            naissance(esp, ids[i], niveau)
-    bouge(esp, ids, nature.REUSSITE, True)
-    bouge(esp, ids[:min(1, len(ids))], nature.ECHEC_DECLARE, True)
-    if len(ids) >= 3:
-        replancher(esp, ids[0], "TIENT")
-        replancher(esp, ids[1], "TOMBÉ")
-        replancher(esp, ids[2], "MUET")
-    sert(esp, "CTO", "sess-1", ids)
-    sys.stdout.write(_compact({"lu": lu(esp, "CTO", "sess-1")}) + "\n")
-
-
 def amorce_cli(args):
     """`harnais equipe-amorce [dossier]` — le seul appel qui CRÉE le carnet. Il n'est
     pas dans un hook exprès : un projet mono-agent n'a pas d'équipe, et lui

@@ -107,6 +107,9 @@ def _hors_de_git(cible):
         if not racine or not f:
             return
         f = f if os.path.isabs(f) else os.path.join(cible, f)
+        import memoire
+        if not memoire.dossier_info(f):
+            return
         deja = ""
         if os.path.isfile(f):
             with open(f, encoding="utf-8") as h:
@@ -119,7 +122,6 @@ def _hors_de_git(cible):
                 if ligne not in deja.splitlines():
                     neufs.append(ligne)
         if neufs:
-            os.makedirs(os.path.dirname(f), exist_ok=True)
             with open(f, "a", encoding="utf-8") as h:
                 h.write(("" if not deja or deja.endswith("\n") else "\n") + "\n".join(neufs) + "\n")
     except (OSError, subprocess.SubprocessError):

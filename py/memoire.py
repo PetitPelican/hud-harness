@@ -91,6 +91,21 @@ def git(depart, args):
     return r
 
 
+def dossier_info(chemin):
+    """Le dossier `info` d'un VRAI dépôt, créé s'il manque ; faux sinon. On n'écrit jamais dans
+    un `.git` qui n'existe pas : le créer ferait passer tout ce qui est dessous pour un dépôt."""
+    info = os.path.dirname(chemin)
+    if not os.path.isfile(os.path.join(os.path.dirname(info), "HEAD")):
+        return False
+    try:
+        os.mkdir(info)
+    except FileExistsError:
+        pass
+    except OSError:
+        return False
+    return True
+
+
 def git_sans_cache(depart, args):
     import subprocess
     try:
@@ -151,7 +166,7 @@ def _canon(p):
 
 def natif(p):
     """Un chemin rendu par git, écrit comme le système l'écrit. Sous Windows git
-    rend `C:/Users/u/…` et Python `C:\\Users\\…` : comparés tels quels, le même
+    rend `C:/dossier/…` et Python `C:\\dossier\\…` : comparés tels quels, le même
     dossier n'était jamais lui-même (mesuré par la CI Windows, 16/10/2026 :
     déménagement refusé, « n'est pas le checkout principal »)."""
     if p and os.name == "nt":

@@ -532,14 +532,6 @@ def juge(entree, depart):
             "toute seule en fin de tour. S'il faut vraiment l'enregistrer à la main (le "
             "commanditaire l'a demandé), ajoute ` # memoire-ok` à la fin de la commande."
             % r.projet)
-    # LA TÂCHE NOTION DU COMMIT (0.19.2, demandé par QA, 18/10/2026) : dans la copie
-    # du code d'une équipe dont le projet a posé `HARNAIS_TACHES`, chaque message
-    # cite sa tâche. Éteinte ailleurs. Voir `taches.py`.
-    if forme == Forme.Equipe and not en_memoire:
-        import taches
-        motif = taches.juge_commit(cmd, courant)
-        if motif is not None:
-            return motif
     if forme in (Forme.EnPlace, Forme.Ambigue) or en_memoire:
         faits = r.prefixe_fact
     elif imbrique or forme == Forme.Equipe or (forme == Forme.Brain and r.brain_autonome):

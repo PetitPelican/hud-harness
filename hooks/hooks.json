@@ -179,15 +179,6 @@
             "timeout": 40
           }
         ]
-      },
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "b=\"${CLAUDE_PLUGIN_ROOT}/bin/harnais\"; [ -f \"$b\" ] && exec sh \"$b\" taches; echo \"harnais : le lanceur du paquet manque dans ${CLAUDE_PLUGIN_ROOT}/bin — les taches Notion ne sont pas verifiees. Remettre le paquet en etat : claude plugin update harnais@atelier\" >&2; exit 1",
-            "timeout": 30
-          }
-        ]
       }
     ],
     "PermissionDenied": [
@@ -196,18 +187,6 @@
           {
             "type": "command",
             "command": "b=\"${CLAUDE_PLUGIN_ROOT}/bin/harnais\"; [ -f \"$b\" ] && exec sh \"$b\" refus-auto; echo \"harnais : le lanceur du paquet manque dans ${CLAUDE_PLUGIN_ROOT}/bin — ce refus du mode auto ne sera pas rappelé en fin de tour. Remettre le paquet en etat : claude plugin update harnais@atelier\" >&2; exit 1",
-            "timeout": 10
-          }
-        ]
-      }
-    ],
-    "Notification": [
-      {
-        "matcher": "permission_prompt|elicitation_dialog",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "b=\"${CLAUDE_PLUGIN_ROOT}/bin/harnais\"; [ -f \"$b\" ] && exec sh \"$b\" blocage; echo \"harnais : le lanceur du paquet manque dans ${CLAUDE_PLUGIN_ROOT}/bin — une fenetre qui attend n'est signalee a personne. Remettre le paquet en etat : claude plugin update harnais@atelier\" >&2; exit 1",
             "timeout": 10
           }
         ]

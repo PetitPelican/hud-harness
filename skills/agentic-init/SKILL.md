@@ -14,7 +14,7 @@ description: >
 > architecture agentique. Une fois, avant les projets. Un **projet** à monter →
 > `/agentic-adopte`. Ce skill ne touche à aucun projet.
 
-## Avant : la machine (Mac ou Windows)
+## Avant : la machine (Windows, macOS ou Linux)
 
 Chaque prérequis a sa vérification ; on ne passe au suivant qu'une fois
 celle-ci bonne.
@@ -70,7 +70,7 @@ harnais atelier-monte --racine ~/Agentic --utilisateur "<TonPrénom>"        # �
 harnais atelier-monte --racine ~/Agentic --utilisateur "<TonPrénom>" --go   # écrit
 ```
 
-Le programme est celui du paquet, le même sur Mac et sur Windows ; `harnais`
+Le programme est celui du paquet, le même sur tout système ; `harnais`
 est `sh <dossier du paquet>/bin/harnais` (le briefing d'un projet sans mémoire
 en donne le chemin exact). **Rien n'est jamais écrasé** : un fichier présent est
 signalé et laissé.

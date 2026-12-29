@@ -39,7 +39,7 @@ harnais equipe-vue --racine ~/Agentic --html ~/agentic-team.html
 harnais equipe-vue --racine ~/Agentic --json
 ```
 
-Le programme est celui du paquet, le même sur Mac et sur Windows — le
+Le programme est celui du paquet, le même sur tout système — le
 briefing d'un projet en donne le chemin exact.
 
 **Sa lecture a été refaite le 11/09/2026.** Porté à l'octet du script d'avant,

@@ -97,7 +97,7 @@ def main(args):
     nom_cto = valeur(args, "--cto")
     if nom_cto is None:
         # « CTO », pas « cto » : c'est l'adresse que lit le verrou des consignes
-        # (consignes.GARDIENS) et celle des outils du poste. Un PC monté en
+        # (consignes.CTO) et celle des outils du poste. Un PC monté en
         # minuscules donnait un CTO qui n'avait le droit d'écrire aucun CLAUDE.md.
         nom_cto = "CTO"
     qui = valeur(args, "--utilisateur")

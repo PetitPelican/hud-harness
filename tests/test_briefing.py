@@ -698,7 +698,7 @@ class Equipe(unittest.TestCase):
         self.assertTrue(briefing.ecart(["x" * 200], [])
                         .endswith("retiré : " + "x" * 79 + "…"))
 
-    def test_une_question_au_guichet_n_est_pas_une_decision_humaine(self):
+    def test_une_question_a_un_pair_n_est_pas_une_decision_humaine(self):
         """14/10 : dans une équipe, OPS, PO et NXT envoient leurs questions à QA."""
         todo = os.path.join(self.po, "todo.md")
         with open(todo, "w", encoding="utf-8") as h:

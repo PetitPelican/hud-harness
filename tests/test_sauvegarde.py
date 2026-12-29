@@ -285,7 +285,7 @@ class Preparer(Base):
         self.assertIsNone(r["commit"])
         self.assertEqual(commits(self.depot), 1)
 
-    def test_un_fichier_disparu_se_retire_sans_toucher_l_unite_voisine(self):
+    def test_un_fichier_disparu_se_retire_et_une_unite_non_choisie_aussi(self):
         self.prepare("Beta", "Beta/agents/PO", "Beta/agents/QA")
         os.remove(os.path.join(self.equipe, "agents", "PO", "mind", "state.md"))
         r = self.prepare("Beta", "Beta/agents/PO")
@@ -294,8 +294,17 @@ class Preparer(Base):
         vu = contenu(self.depot)
         self.assertNotIn("atelier/Beta/agents/PO/mind/state.md", vu)
         self.assertIn("atelier/Beta/fact/base.md", vu)
-        self.assertIn("atelier/Beta/agents/QA/mind/state.md", vu, "QA non rechoisi : gardé tel quel")
-        self.assertEqual(commits(self.depot), 2)
+        self.assertFalse(any("/QA/" in k for k in vu), "QA n'est plus choisi : il ne part plus")
+        self.assertEqual(r["retirees"], ["Beta/agents/QA"])
+        self.assertEqual(sorted(json.loads(vu["sauvegarde.json"])["unites"]), ["Beta", "Beta/agents/PO"])
+        self.assertEqual(commits(self.depot), 1, "rien d'envoyé : une seule préparation")
+
+    def test_un_agent_choisi_mais_introuvable_garde_sa_derniere_copie(self):
+        self.prepare("Alpha", "Beta/agents/PO")
+        shutil.rmtree(os.path.join(self.equipe, "agents", "PO"))
+        r = self.prepare("Alpha", "Beta/agents/PO")
+        self.assertEqual((r["inconnus"], r["retirees"]), (["Beta/agents/PO"], []))
+        self.assertIn("atelier/Beta/agents/PO/CLAUDE.md", contenu(self.depot), "perdu sur le poste : c'est là qu'il sert")
 
     def test_un_secret_n_entre_jamais_dans_le_depot(self):
         ecris(self.alpha, "brain/mind/porte-une-cle.md", "MARQUE-ESSAI\n")
@@ -391,13 +400,15 @@ class Restaurer(Base):
 
 
 def git(*a, cwd=None):
-    return subprocess.run(["git"] + list(a), cwd=cwd, capture_output=True, text=True, check=True).stdout.strip()
+    # L'encodage est dit : sous Windows, celui de la console rendait les accents illisibles.
+    return subprocess.run(["git"] + list(a), cwd=cwd, capture_output=True, text=True, encoding="utf-8",
+                          check=True).stdout.strip()
 
 
 TERME = "terme-interdit-essai"
 
 
-class Envoyer(Base):
+class AvecDistant(Base):
 
     def setUp(self):
         super().setUp()
@@ -417,6 +428,9 @@ class Envoyer(Base):
     def distant_vide(self):
         return subprocess.run(["git", "-C", self.distant, "rev-parse", "--verify", "-q", "main"],
                               capture_output=True).returncode != 0
+
+
+class Envoyer(AvecDistant):
 
     def test_premier_envoi_a_voir_puis_vu_part_puis_rien_de_neuf(self):
         r = self.envoie()
@@ -511,7 +525,8 @@ class Envoyer(Base):
         git("-C", self.depot, "config", "--local", "--add", "credential.helper", "!false")
         git("-C", self.depot, "config", "--local", "remote.origin.url", self.distant)
         git("-C", self.depot, "config", "--local", "remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*")
-        r = self.envoie(vu=self.prep["arbre"])
+        self.assertIn("pas allée au bout", self.envoie(vu=self.prep["arbre"])["raison"], "la préparation refusée ferme l'envoi")
+        r = self.envoie(vu=sauvegarde.preparer(self.racine, self.depot, ["Alpha"], self.maison, go=True)["arbre"])
         self.assertEqual(r["etat"], "ok", r["raison"])
 
     def test_l_identite_du_poste_ne_part_pas(self):
@@ -554,8 +569,9 @@ class Envoyer(Base):
         os.remove(crochet)
         depose = ecris(self.depot, "atelier/Alpha/depose.md", "déposé par un tiers\n")
         self.assertIn("changements", self.envoie(vu=self.prep["arbre"])["raison"])
-        git("-C", self.depot, "add", "-A")
+        git("-C", self.depot, "-c", "core.autocrlf=false", "add", "-A")
         git("-C", self.depot, "-c", "user.name=t", "-c", "user.email=t@t.invalid", "commit", "-q", "-m", "tiers")
+        os.utime(depose, (1, 1))    # git relit le contenu : le cas que la charge du poste donnait au hasard
         r = self.envoie()
         self.assertEqual(r["etat"], "refuse")
         self.assertIn("ne vient pas de la sauvegarde", r["raison"])
@@ -595,6 +611,205 @@ class Envoyer(Base):
         self.assertEqual(code, 1)
         self.assertEqual(r["etat"], "en_retard", "les gardes passent ; l'hôte ne se résout pas : la sauvegarde reste sur le poste")
         self.assertTrue(self.distant_vide())
+
+
+class CeQuiPart(AvecDistant):
+    """Ce qui part est ce que l'humain a choisi et vu, historique compris (contre-expertise du
+    29/12/2026). Jugé sur `git log -p` du distant, pas sur l'arbre seul."""
+
+    def prepare(self, *cles, **k):
+        return sauvegarde.preparer(self.racine, self.depot, list(cles or ("Alpha",)), self.maison, go=True, **k)
+
+    def tout_le_distant(self):
+        return git("-C", self.distant, "log", "-p", "--format=%H %s", "main")
+
+    def etat(self):
+        return sauvegarde.etat_envoi(self.depot)
+
+    def note(self, texte):
+        ecris(self.alpha, "brain/mind/note.md", texte)
+
+    def test_une_unite_decochee_ne_part_pas(self):
+        self.prepare("Alpha", "Beta/agents/PO")
+        r = self.prepare("Alpha")
+        self.assertEqual(self.envoie(vu=r["arbre"])["etat"], "ok")
+        self.assertIn("atelier/Alpha/CLAUDE.md", self.tout_le_distant(), "TÉMOIN")
+        self.assertNotIn("agents/PO", self.tout_le_distant())
+
+    def test_un_fichier_retire_avant_l_envoi_n_est_pas_dans_l_historique(self):
+        self.note("REGRET-ESSAI\n")
+        self.prepare()
+        os.remove(os.path.join(self.alpha, "brain", "mind", "note.md"))
+        self.assertEqual(self.envoie(vu=self.prepare()["arbre"])["etat"], "ok")
+        self.assertNotIn("REGRET-ESSAI", self.tout_le_distant())
+        # La même chose après un premier envoi : un seul commit, posé sur celui qui est parti.
+        envoye = git("-C", self.distant, "rev-parse", "main")
+        self.note("REGRET-ESSAI\n")
+        self.prepare()
+        self.note("gardé\n")
+        r = self.prepare()
+        self.assertEqual(self.envoie()["etat"], "ok")
+        self.assertNotIn("REGRET-ESSAI", self.tout_le_distant())
+        self.assertIn("gardé", self.tout_le_distant())
+        self.assertEqual(git("-C", self.distant, "rev-parse", "main^"), envoye)
+        self.assertEqual(r["base"], envoye)
+
+    def test_revenu_a_ce_qui_est_parti_il_n_y_a_plus_rien_a_envoyer(self):
+        self.envoie(vu=self.prep["arbre"])
+        self.note("un essai\n")
+        self.prepare()
+        os.remove(os.path.join(self.alpha, "brain", "mind", "note.md"))
+        self.assertTrue(self.prepare()["rien_de_neuf"])
+        self.assertEqual(self.envoie()["etat"], "rien")
+
+    def test_une_histoire_a_plusieurs_commits_est_refusee(self):
+        """Un dépôt préparé par une version d'avant : la liste montrée ne dirait pas tout."""
+        git("-C", self.depot, "-c", "user.name=t", "-c", "user.email=t@t.invalid", "commit", "-q", "--allow-empty", "-m", "deux")
+        sauvegarde._trace(self.depot)
+        r = self.envoie(vu=self.prep["arbre"])
+        self.assertEqual(r["etat"], "refuse")
+        self.assertIn("refaire l'aperçu", r["raison"])
+        self.assertTrue(self.distant_vide())
+        self.assertEqual(self.envoie(vu=self.prepare()["arbre"])["etat"], "ok", "préparer de nouveau suffit")
+
+    def test_un_remplacement_ou_une_greffe_ne_cache_pas_l_historique(self):
+        self.note("CACHE-ESSAI\n")
+        self.prepare()
+        cache = git("-C", self.depot, "rev-parse", "HEAD")
+        os.remove(os.path.join(self.alpha, "brain", "mind", "note.md"))
+        self.prepare()
+        ident = ("-c", "user.name=t", "-c", "user.email=t@t.invalid")
+        arbre = git("-C", self.depot, "rev-parse", "HEAD^{tree}")
+        long = git("-C", self.depot, *ident, "commit-tree", arbre, "-p", cache, "-m", "x")
+        court = git("-C", self.depot, *ident, "commit-tree", arbre, "-m", "x")
+        git("-C", self.depot, "update-ref", "HEAD", long)
+        sauvegarde._trace(self.depot)
+        for pose in (lambda: git("-C", self.depot, "replace", long, court),
+                     lambda: ecris(self.depot, ".git/info/grafts", long + "\n"),
+                     lambda: ecris(self.depot, ".git/shallow", long + "\n")):
+            pose()
+            self.assertEqual(self.envoie(vu=arbre)["etat"], "refuse")
+            self.assertTrue(self.distant_vide())
+            for f in ("info/grafts", "shallow"):
+                if os.path.exists(os.path.join(self.depot, ".git", f)):
+                    os.remove(os.path.join(self.depot, ".git", f))
+            if git("-C", self.depot, "replace", "-l"):
+                git("-C", self.depot, "replace", "-d", long)
+
+    def test_tout_ce_qui_part_est_relu_avec_les_listes_du_jour(self):
+        self.note("un MOT-DU-JOUR\n")
+        r = self.prepare()
+        ecris(self.maison, ".claude/harnais-sauvegarde-mentions", TERME + "\nMOT-DU-JOUR\n")
+        e = self.envoie(vu=r["arbre"])
+        self.assertEqual(e["etat"], "refuse")
+        self.assertEqual(e["bloque"], [{"chemin": "atelier/Alpha/brain/mind/note.md", "liste": "mentions du poste"}])
+        self.assertNotIn("MOT-DU-JOUR", e["raison"])
+        self.assertTrue(self.distant_vide())
+
+    def test_une_preparation_arretee_ne_laisse_rien_a_envoyer(self):
+        avant = self.prepare("Alpha", "Beta/agents/PO")
+        self.note(TERME + "\n")
+        ecris(self.alpha, "brain/%s.md" % TERME, "x\n")
+        self.assertTrue(self.prepare("Alpha")["bloque"])
+        r = self.envoie(vu=avant["arbre"])
+        self.assertEqual(r["etat"], "refuse", "PO est encore dans le dernier commit : il ne doit pas partir")
+        self.assertIn("pas allée au bout", r["raison"])
+
+    def pousse_sans_reponse(self, arrive):
+        """La poussée arrive (ou non), sa réponse se perd."""
+        vrai = subprocess.run
+
+        def run(cmd, *a, **k):
+            if "push" in cmd:
+                if arrive:
+                    vrai(cmd, *a, **k)
+                raise subprocess.TimeoutExpired(cmd, 1)
+            return vrai(cmd, *a, **k)
+        with mock.patch.object(sauvegarde.subprocess, "run", side_effect=run):
+            return self.envoie(vu=self.prep["arbre"])
+
+    def test_un_envoi_sans_reponse_n_est_pas_refondu_avant_relecture_du_distant(self):
+        self.assertEqual(self.pousse_sans_reponse(arrive=True)["etat"], "en_retard")
+        parti = self.prep["commit"]
+        self.assertEqual(self.etat()["tente"], parti)
+        self.note("la suite\n")
+        with self.assertRaises(sauvegarde.TeteDistanteRequise):
+            self.prepare()
+        self.assertEqual(git("-C", self.depot, "rev-parse", "HEAD"), parti, "rien n'a bougé")
+        r = self.prepare(tete_distante=parti)
+        self.assertEqual(r["base"], parti)
+        self.assertEqual(self.envoie()["etat"], "ok")
+        self.assertEqual(git("-C", self.distant, "rev-parse", "main^"), parti)
+        self.assertEqual(self.etat(), {"envoye": r["commit"], "tente": None})
+
+    def test_une_connexion_coupee_apres_la_poussee_n_est_pas_un_refus(self):
+        """Le distant applique la poussée puis coupe (contre-expertise du 29/12/2026)."""
+        vrai = subprocess.run
+        dit = ("error: RPC failed; curl 52 Empty reply from server\nsend-pack: unexpected disconnect while reading "
+               "sideband packet\nfatal: the remote end hung up unexpectedly\nerror: failed to push some refs")
+
+        def run(cmd, *a, **k):
+            r = vrai(cmd, *a, **k)
+            return subprocess.CompletedProcess(cmd, 1, "", dit) if "push" in cmd else r
+        with mock.patch.object(sauvegarde.subprocess, "run", side_effect=run):
+            r = self.envoie(vu=self.prep["arbre"])
+        self.assertEqual((r["etat"], r["pousse"]), ("en_retard", True), r)
+        self.assertNotIn("reste sur le poste", r["raison"], "on ne sait pas : on ne l'affirme pas")
+        self.assertEqual(self.etat()["tente"], self.prep["commit"])
+        self.assertFalse(self.distant_vide(), "TÉMOIN : c'était bien arrivé")
+        for signe in ("error: RPC failed; HTTP 502", "fatal: the remote end hung up unexpectedly", "unexpected disconnect"):
+            self.assertEqual(sauvegarde._classe(1, "", signe + "\nerror: failed to push some refs")[0], "en_retard", signe)
+        self.assertEqual(sauvegarde._classe(1, "!\tx\t[rejected]", "error: failed to push some refs")[0], "refuse", "TÉMOIN")
+
+    def test_la_reponse_dit_si_la_poussee_a_ete_lancee(self):
+        self.assertIs(self.envoie()["pousse"], False, "à voir d'abord")
+        self.assertIs(self.envoie(vu="0" * 40)["pousse"], False, "refusé avant")
+        self.assertIs(self.envoie(url="")["pousse"], False)
+        self.assertIs(self.pousse_sans_reponse(arrive=False)["pousse"], True, "délai compris")
+        vrai = subprocess.run
+        with mock.patch.object(sauvegarde.subprocess, "run", side_effect=lambda c, *a, **k: subprocess.CompletedProcess(
+                c, 1, "", "fatal: Authentication failed") if "push" in c else vrai(c, *a, **k)):
+            r = self.envoie(vu=self.prep["arbre"])
+        self.assertEqual((r["etat"], r["pousse"]), ("refuse", True), "refus du distant compris")
+        self.assertIs(self.envoie(vu=self.prep["arbre"])["pousse"], True)
+        self.assertEqual([x["pousse"] for x in self.journal()], [False, False, False, True, True, True])
+        self.assertIs(self.envoie()["pousse"], False, "déjà là : rien n'est lancé")
+
+    def test_un_envoi_jamais_arrive_se_refond_une_fois_le_distant_relu(self):
+        self.pousse_sans_reponse(arrive=False)
+        self.note("la suite\n")
+        r = self.prepare(tete_distante="aucune")
+        self.assertIsNone(r["base"])
+        self.assertEqual(self.envoie(vu=r["arbre"])["etat"], "ok")
+        self.assertEqual(git("-C", self.distant, "rev-list", "--count", "main"), "1")
+
+    def test_l_envoi_suivant_relit_lui_meme_le_distant(self):
+        self.pousse_sans_reponse(arrive=True)
+        self.assertEqual(self.envoie()["etat"], "rien")
+        self.assertEqual(self.etat(), {"envoye": self.prep["commit"], "tente": None})
+        self.note("la suite\n")
+        self.assertEqual(self.prepare()["base"], self.prep["commit"])
+
+    def test_une_tete_distante_inconnue_ou_mal_ecrite_est_refusee(self):
+        for tete in ("0" * 40, "main", "--all", ""):
+            with self.assertRaises(ValueError, msg=tete):
+                self.prepare(tete_distante=tete)
+
+    def test_un_journal_d_avant_qui_a_pu_envoyer_demande_la_tete_distante(self):
+        self.envoie(vu=self.prep["arbre"])
+        os.remove(os.path.join(self.depot, ".git", sauvegarde.ETAT_ENVOI))
+        self.note("la suite\n")
+        with self.assertRaises(sauvegarde.TeteDistanteRequise):
+            self.prepare()
+
+    def test_la_commande_dit_par_un_code_que_la_tete_distante_manque(self):
+        self.pousse_sans_reponse(arrive=True)
+        base = ["preparer", "--racine", self.racine, "--depot-local", self.depot, "--agents", "Alpha", "--go", "--json"]
+        for plus, code in (([], 1), (["--tete-distante", self.prep["commit"]], 0)):
+            sortie = io.StringIO()
+            with mock.patch.object(sys, "stdout", sortie):
+                self.assertEqual(sauvegarde.main(base + plus), code)
+            self.assertEqual(json.loads(sortie.getvalue()).get("code"), "tete_distante_requise" if code else None)
 
 
 class Gardes(Base):

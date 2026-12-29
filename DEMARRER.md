@@ -168,8 +168,7 @@ Votre équipe est en place.
 - **Vous décidez du quoi et du pourquoi**, eux du comment. Quand ils ont besoin
   de vous, ils posent une question fermée en fin de message : vous répondez par
   le numéro.
-- **QA est le guichet** : les autres lui adressent leurs questions, et il ne vous
-  remonte que celles qui comptent.
+- **QA coordonne et contrôle** ; un agent bloqué vous pose sa question lui-même.
 - **La Production est fermée par défaut** : seul OPS peut y aller, et seulement
   sur votre « oui » au moment du geste.
 - **Mettre le harnais à jour** : demandez-le au CTO (« mets le harnais à jour

@@ -56,7 +56,7 @@ def faits_tous():
 
 
 def profil_expert():
-    """`HARNAIS_PROFIL=expert` dans les réglages de l'agent — comme `HARNAIS_CANAL`
+    """`HARNAIS_PROFIL=expert` dans les réglages de l'agent — comme `HARNAIS_SYNCHRO`
     et `HARNAIS_SYNCHRO` : à la demande, agent par agent. Sans lui, rien ne change
     (développeur), et un projet existant reste à l'octet."""
     return os.environ.get("HARNAIS_PROFIL", "").strip() == "expert"

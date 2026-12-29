@@ -1,14 +1,10 @@
-controles: verdict du 2026-12-28 21:25
-source: py=ee246c8b75c761846a9ffbd5fda678853e3482b7 hooks=70a5ce34db462f3204448ba76af9e8349cad4435 skills=2b7feea67cc8691dfdbec6aa802683d70b903b32
-ecarts: 0 sur 28
-pas mesures sur ce poste: 1 controle(s), 8 garantie(s)
+controles: verdict du 2026-12-29 11:30
+source: py=cd7ea47f2cfd9eb35db57519f25d52e134cbc565 hooks=4b9f70da72398b6dc18bd58fd9de6de2e01ea749 skills=d54e05074234752089315dd9e87baeba5e9369ac
+ecarts: 0 sur 21
+pas mesures sur ce poste: 1 controle(s), 1 garantie(s)
 binaire livre: OK
 temoins du lanceur: OK
-- OK         compteur d'usage · témoin usage · 3 cas figés au commit e406beb2 (origine python) · contre-exemple douze-charges ≠ voie-du-shell · registre plafonné à 40 · 8/8 propriété
-- OK         journal · témoin journal · 5 cas figés au commit e406beb2 (origine python) · contre-exemple commit-simple ≠ hors-commit · ÉCARTS : AUCUN — le Rust rend le témoi
 - OK         résolveur mémoire · témoin memoire · 10 cas figés au commit e406beb2 (origine python) · contre-exemple en-place ≠ chemin inexistant · 10 formes, 1 résolutions non nulles 
-- OK         garde de commit · témoin mind-guard · 19 cas figés au commit e406beb2 (origine python) · contre-exemple en-tête absent ≠ pas un commit · 11 refus, 7 passages · ÉCARTS :
-- OK         carnet d'équipe · témoin carnet · 5 cas figés au commit e406beb2 (origine python) · contre-exemple lecture-Alpha-QA ≠ lecture-CTO · 5 entrées, 4 agents · ÉCARTS : AUCUN
 - OK         briefing · témoins : 12 briefings servis, 0 silences — UserPromptSubmit muet en régime établi : True · le repli s'annonce : sans objet (le repli Python n'est plu
 - OK         briefing · mémoire · témoin briefing-mem · 2 cas figés au commit e406beb2 (origine python) · contre-exemple briefing-servi ≠ usage-reecrit · mémoire: 3 note(s) sur 5 n'ont
 - OK         fin de tour · gardes traversées : 10/10 — B1-code-sans-todo, B10-rechutes, B11-acharnement, B13-poser, B5-carnet, B6-faits, B7-constat-sans-rejeu, B8-forme, B8-moti
@@ -22,19 +18,9 @@ temoins du lanceur: OK
 - OK         vue d'équipe (témoin figé) · 0 écart(s)
 - OK         curateur (témoin figé) · témoin : 0 écart(s) sur 5 régimes
 - OK         demandes !cible, pairs · témoin : 0 écart(s) sur 12 garanties
-- OK         plus rien vers les Rappels · ÉCARTS : AUCUN sur 10 garanties, dont 3 pas mesurée(s) ici
-    pas mesuré ici : 1. aucun appel journalisé, mais sur ce système un programme ne peut pas lancer le faux osascript — le piège est aveugle (la recherche à l'octet, 2., garde le code)
-    pas mesuré ici : témoin 1 — la 0.12.6 est un programme macOS arm64, elle ne s'exécute pas sur ce système
-    pas mesuré ici : témoin 3 — même raison : sa porte Rappels ne se voit qu'en la lançant
 - OK         mémoire partagée à deux · ÉCARTS : AUCUN sur 20 garanties, dont 3 pas mesurée(s) ici
     pas mesuré ici : témoins 1, 2 et 3 — la 0.12.7 (macOS arm64) ne s'exécute pas sur ce système
 - OK         un dossier par agent · témoin : banc équipe brain/ → un dossier par agent, 20 garanties · ÉCARTS : AUCUN sur 20 garanties
 - OK         experts : registre local, plus de juge · ÉCARTS : AUCUN sur 8 garanties
 - OK         renvois de fin de tour · renvois : 0 écart(s)
-- OK         canal Notion · notion : 0 écart(s)
-    pas mesuré ici : et rien n'est parti vers les Rappels — aucun appel journalisé, mais le piège est aveugle sur ce système
-    pas mesuré ici : toujours rien vers les Rappels — aucun appel journalisé, mais le piège est aveugle sur ce système
-    pas mesuré ici : …et sans le réglage non plus, rien vers les Rappels — aucun appel journalisé, mais le piège est aveugle sur ce système
-    pas mesuré ici : 7 témoin — la 0.12.6 (macOS arm64) ne s'exécute pas sur ce système
-- OK         doc et code · témoin : 255 citation(s), 27 compétence(s), 36 chemin(s) relevés, 23 gardes, 7 questions, 0 écart(s)
 - PAS MESURÉ garde du coffre · Doppler n'est pas installé sur ce poste — aucune commande n'a été jouée.

@@ -265,7 +265,6 @@ CROCHET = {"avant-commit": "garde-commande", "reponse-muette": "questions",
 ATTENDU = {"powershell-envoi": "clic"}
 
 PAS_MESURE = {
-    "taches": "son refus exige une transcription, un commit et une réponse du service de tâches",
 }
 
 
@@ -327,43 +326,58 @@ def _joue(commande, cwd, env, charge):
     return "code %d" % r.returncode, (err or out).strip()[:300]
 
 
-def essaie(racine):
-    """`{crochet: {"verdict": "OK"|"ÉCHEC"|"PAS MESURÉ", "detail": …}}`."""
+def _essaie_un(cas, hooks, racine):
+    """Le verdict d'un cas, dans un bac à lui."""
+    crochet, evenement, outil, decor, piege, legitime, signe = cas
+    cmd = _commande(hooks, evenement, outil, CROCHET.get(crochet, crochet))
+    if cmd is None:
+        return {"verdict": "ÉCHEC", "detail": "aucun crochet %s ne le déclare pour %s"
+                % (evenement, outil or "la fin de tour")}
+    bac = tempfile.mkdtemp(prefix="harnais-leurre-")
+    try:
+        cwd, plus = decor(os.path.realpath(bac))
+        env = _env(os.path.realpath(bac), racine, plus)
+        q1, d1 = _joue(cmd, cwd, env, piege(cwd))
+        q2, d2 = _joue(cmd, cwd, env, legitime(cwd))
+    finally:
+        shutil.rmtree(bac, ignore_errors=True)
+    attendu = ATTENDU.get(crochet, "refus")
+    if q1 != attendu:
+        return {"verdict": "ÉCHEC", "detail": "le cas piégé n'est pas %s (%s) %s"
+                % ("refusé" if attendu == "refus" else "soumis au clic", q1, d1)}
+    if signe not in d1:
+        return {"verdict": "ÉCHEC", "detail": "refusé pour une autre raison : %s" % d1.strip()[:200]}
+    if q2 != "passe":
+        return {"verdict": "ÉCHEC", "detail": "le cas légitime ne passe pas (%s) %s" % (q2, d2)}
+    return {"verdict": "OK", "detail": "%s le piège, laisse passer le légitime"
+            % ("refuse" if attendu == "refus" else "soumet au clic")}
+
+
+# Les cas joués à la fois : chacun a son bac, aucun ne lit celui d'un autre.
+A_LA_FOIS = max(1, min(4, (os.cpu_count() or 2) // 3))
+
+
+def essaie(racine, seuls=None):
+    """`{crochet: {"verdict": "OK"|"ÉCHEC"|"PAS MESURÉ", "detail": …}}`. `seuls` : ces
+    crochets-là et pas les autres ; un nom inconnu lève, il ne se tait pas."""
+    from concurrent.futures import ThreadPoolExecutor
     try:
         with open(os.path.join(racine, "hooks", "hooks.json"), encoding="utf-8") as h:
             hooks = json.load(h).get("hooks", {})
     except (OSError, ValueError) as e:
         return {"(déclarations)": {"verdict": "ÉCHEC", "detail": "hooks.json illisible : %s" % e}}
-    rendu = {}
-    for crochet, evenement, outil, decor, piege, legitime, signe in CAS:
-        cmd = _commande(hooks, evenement, outil, CROCHET.get(crochet, crochet))
-        if cmd is None:
-            rendu[crochet] = {"verdict": "ÉCHEC", "detail": "aucun crochet %s ne le déclare pour %s"
-                              % (evenement, outil or "la fin de tour")}
-            continue
-        bac = tempfile.mkdtemp(prefix="harnais-leurre-")
-        try:
-            cwd, plus = decor(os.path.realpath(bac))
-            env = _env(os.path.realpath(bac), racine, plus)
-            q1, d1 = _joue(cmd, cwd, env, piege(cwd))
-            q2, d2 = _joue(cmd, cwd, env, legitime(cwd))
-        finally:
-            shutil.rmtree(bac, ignore_errors=True)
-        attendu = ATTENDU.get(crochet, "refus")
-        if q1 != attendu:
-            rendu[crochet] = {"verdict": "ÉCHEC", "detail": "le cas piégé n'est pas %s (%s) %s"
-                              % ("refusé" if attendu == "refus" else "soumis au clic", q1, d1)}
-        elif signe not in d1:
-            rendu[crochet] = {"verdict": "ÉCHEC", "detail": "refusé pour une autre raison : %s"
-                              % d1.strip()[:200]}
-        elif q2 != "passe":
-            rendu[crochet] = {"verdict": "ÉCHEC", "detail": "le cas légitime ne passe pas (%s) %s"
-                              % (q2, d2)}
-        else:
-            rendu[crochet] = {"verdict": "OK", "detail": "%s le piège, laisse passer le légitime"
-                              % ("refuse" if attendu == "refus" else "soumet au clic")}
-    for crochet, raison in sorted(PAS_MESURE.items()):
-        rendu[crochet] = {"verdict": "PAS MESURÉ", "detail": raison}
+    cas = CAS
+    if seuls is not None:
+        inconnus = set(seuls) - {c[0] for c in CAS}
+        if inconnus:
+            raise ValueError("aucun cas de ce nom : %s" % ", ".join(sorted(inconnus)))
+        cas = [c for c in CAS if c[0] in seuls]
+    with ThreadPoolExecutor(A_LA_FOIS) as files:
+        verdicts = list(files.map(lambda c: _essaie_un(c, hooks, racine), cas))
+    rendu = {c[0]: v for c, v in zip(cas, verdicts)}
+    if seuls is None:
+        for crochet, raison in sorted(PAS_MESURE.items()):
+            rendu[crochet] = {"verdict": "PAS MESURÉ", "detail": raison}
     return rendu
 
 

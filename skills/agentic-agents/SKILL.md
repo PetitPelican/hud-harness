@@ -5,7 +5,7 @@ description: >
   (`harnais adopte --equipe A,B,C --modeles ops,po,qa --code DÉPÔT`) ; sur une
   équipe de cette forme, ajoute ou retire un agent en une commande (dossier,
   badge, état, sa copie du code). Rôles types (OPS seul en Production, PO, QA
-  guichet des questions, NXT), règles communes d'équipe, garde de la Production
+  qui coordonne et contrôle, NXT), règles communes d'équipe, garde de la Production
   avec laissez-passer. Une équipe `brain/` d'avant passe à cette forme par
   `harnais demenage`. Dry-run par défaut.
   Trigger: /agentic-agents, « passer ce projet en multi-agents », « ajouter un
@@ -232,7 +232,7 @@ harnais equipe --project-root . --agents "OPS,PO"
 harnais equipe --project-root . --agents "OPS,PO" --apply
 ```
 
-Le programme est celui du paquet, le même sur Mac et sur Windows — le
+Le programme est celui du paquet, le même sur tout système — le
 briefing d'un projet en donne le chemin exact. Depuis le 12/10/2026 c'est du
 Python (3.9 au moins), lancé par `bin/harnais` ; l'ancien script qui échouait en
 silence sur un Windows sans interpréteur avait laissé place à un binaire Rust
@@ -264,7 +264,7 @@ taire.
    `HARNAIS_PROFIL=expert` dans la clé `env` de SES réglages
    (`agents/<nom>/.claude/settings.json`) : les réglages ne s'héritent pas, le
    profil se pose donc agent par agent. C'est un jugement à demander à l'humain.
-5. **Relancer les sessions tmux dans les dossiers d'agents**, sous des noms
+5. **Relancer les sessions dans les dossiers d'agents**, sous des noms
    slugifiés. L'ancienne session à la racine n'a plus d'agent — le briefing
    l'avertira au lieu de se taire, mais elle ne sert plus à rien.
 

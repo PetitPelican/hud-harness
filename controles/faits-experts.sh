@@ -59,7 +59,7 @@ registre() { mkdir -p "$P/brain/local"; echo "- un numéro" > "$P/brain/local/re
 # fin <session> [profil]
 fin() {
   (cd "$P" && printf '{"session_id":"%s","transcript_path":"%s"}' "$1" "$T" \
-    | env -u CLAUDE_PLUGIN_ROOT -u HARNAIS_JUGE -u HARNAIS_CANAL -u HARNAIS_SYNCHRO -u HARNAIS_PROFIL \
+    | env -u CLAUDE_PLUGIN_ROOT -u HARNAIS_JUGE -u HARNAIS_SYNCHRO -u HARNAIS_PROFIL \
       ${2:+HARNAIS_PROFIL=$2} HOME="$H" USERPROFILE="$H" PATH="$H/.local/bin:$PATH" \
       CLAUDE_PLUGIN_DATA="$S/data" CLAUDE_PROJECT_DIR="$P" CLAUDE_CODE_ENTRYPOINT=cli \
       HARNAIS_RELECTURE_SIMULEE=aucun "$B" attente > "$S/out" 2> "$S/err"; echo $? > "$S/code")

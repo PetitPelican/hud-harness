@@ -50,7 +50,7 @@ Trois boucles imbriquées :
    ce qui n'a jamais servi s'endort.
 3. **La boucle humaine** — ce qui demande une décision remonte, en question
    fermée, posée dans le message de fin de tour et gardée dans le todo de
-   l'agent — le seul endroit où elle vit (plus de Rappels depuis le 08/10/2026).
+   l'agent — le seul endroit où elle vit.
 
 ---
 
@@ -155,7 +155,7 @@ flowchart TD
     EX --> J[journal]
     EX --> U1[compteur d'usage]
     W -->|va lire un fichier| U2[compteur d'usage]
-    W --> F([Fin de tour]) --> AT[attente : 23 gardes]
+    W --> F([Fin de tour]) --> AT[attente : 21 gardes]
     AT -->|tout va bien| H([La main revient à l'humain])
     AT -->|il manque quelque chose| W
 ```
@@ -169,7 +169,7 @@ flowchart TD
 | après une commande shell | `compteur d'usage` | note qu'une note de mémoire a été lue |
 | après une lecture de fichier | `compteur d'usage` | idem, par l'autre porte ; et une fiche de faits périmée ouverte se dit, une fois par session |
 | refus du mode auto | `refus-auto` | note le refus ; la fin de tour le rappelle (voir B17) |
-| fin de tour | `attente` | les vingt-trois gardes |
+| fin de tour | `attente` | les vingt-et-une gardes |
 
 **Une seule garde par commande shell (0.19.22).** Jusqu'à 0.19.21, chaque commande
 Bash lançait cinq hooks — `mind-guard`, `production`, `coffre`, `consignes`, `envoi` —,
@@ -203,12 +203,11 @@ garde **rend la main impossible** tant que le défaut est là.
 
 ---
 
-## 5. Les vingt-trois gardes de fin de tour
+## 5. Les vingt-et-une gardes de fin de tour
 
-C'est le cœur. Au moment où l'agent s'apprête à rendre la main, dix-sept questions
+C'est le cœur. Au moment où l'agent s'apprête à rendre la main, vingt-et-une questions
 sont posées à l'état du projet. Chacune peut le renvoyer travailler. (Les numéros
-sautent : B2 et B3 ont été retirées avec les Rappels, B4 n'en garde que la moitié
-`!cible`.)
+sautent : des gardes ont été retirées.)
 
 | | Ce qu'elle refuse |
 |---|---|
@@ -223,7 +222,6 @@ sautent : B2 et B3 ont été retirées avec les Rappels, B4 n'en garde que la mo
 | **B11** | de l'acharnement : trois fois la même approche sans changer de méthode |
 | **B12** | un relecteur indépendant a **contredit** une affirmation qui part vers l'humain |
 | **B13** | une question **nouvelle** pour l'humain est rangée dans la liste sans être posée dans le message de fin de tour |
-| **B14** | sur un projet réglé sur Notion (`HARNAIS_CANAL=notion`) : une question pour l'humain sans le lien de sa ligne dans la base Décisions |
 | **B15** | sur une mémoire partagée (`HARNAIS_SYNCHRO=git`) : le travail de l'autre poste n'a pas pu être intégré — le même passage modifié des deux côtés. Rien n'est écrasé ni envoyé ; l'agent le pose à son humain |
 | **B16** | sur un agent **expert** (`HARNAIS_PROFIL=expert`) : son **registre local** — ce qui identifie quelqu'un — est suivi par le dépôt, donc partirait avec lui. C'est git qui le dit, aucun modèle n'est appelé (§6 bis) |
 | **B17** | le message final demande à l'humain de **taper une commande** (une ligne ou un bloc qui commence par `!`) — il n'a pas de terminal, il travaille depuis l'app à distance ; ou le mode auto a refusé un geste pendant le tour et le message ne demande pas de passer au **mode edit**. Une seule fois, sans boucle |
@@ -232,7 +230,6 @@ sautent : B2 et B3 ont été retirées avec les Rappels, B4 n'en garde que la mo
 | **B20** | du code a bougé (modifié, ou commité pendant la session) alors que la todo n'a **pas d'étape de parcours en cours** — pas de parcours, ou un parcours fini. Le message dit comment écrire le chantier ; une fois par session (§11 ter, le parcours) |
 | **B21** | des **faits proposés** par cet agent attendent, le chantier est clos (pas d'étape ouverte) et c'est l'humain qui a ouvert le tour, jamais un pair : une question groupée aux boutons, quatre faits au plus — garder, corriger, rejeter —, puis `harnais faits tranche`. Une fois par session et par lot de faits (§6 bis, les faits proposés) |
 | **B22** | le **chantier se clôt** — toutes ses étapes cochées, ou sa section rangée ou remplacée — alors que l'**état** n'a pas bougé depuis le dernier tour où il était ouvert : « on ne ferme pas un chantier sans le dire ». Au-delà de 40 lignes, le message montre `harnais etat range`. Une fois par session, tant que l'état n'a pas bougé ; un chantier déjà clos au premier passage est amnistié (§6 ter, l'état court) |
-| **B23** | un **chantier vu ouvert dans la conversation se ferme** : poser aux boutons « repartir d'une conversation neuve ? ». Sur le oui de l'humain, et lui seul, `/clear` est tapé quand l'agent est au repos ; un message arrivé entre-temps annule, une conversation homonyme ou hors panneau aussi (journal `attente/neuf.log`). Une fois par chantier. **Dormante** hors des dossiers listés dans `~/.claude/harnais-neuf-pilotes`, un par ligne |
 | **B24** | la **file d'attente de HUD** n'est pas vide : avant de conclure, redire ce qui est fait et ce qui reste, une relance par tour (la file est dite aussi à chaque message reçu) |
 | **B25** | un **message d'un coéquipier** (`harnais dis`) est arrivé pendant le tour : le lire avant de rendre la main |
 
@@ -331,7 +328,7 @@ tient le dossier d'un **métier**, et ce dossier n'a pas la forme d'un projet.
 | | développeur (le défaut) | expert |
 |---|---|---|
 | **qui** | QA, OPS, PO, Harness | juriste, comptable, CTO |
-| **comment** | rien à déclarer | `HARNAIS_PROFIL=expert` dans les réglages de l'agent, comme `HARNAIS_CANAL` et `HARNAIS_SYNCHRO` |
+| **comment** | rien à déclarer | `HARNAIS_PROFIL=expert` dans les réglages de l'agent, comme `HARNAIS_SYNCHRO` |
 | **faits** | `base`, `stack`, `rules`, `architecture` (+ `roles` en équipe) | un **socle** : la nature (`base.md`), les sources (`sources.md` : ce qui fait foi, d'où vient le savoir ; `stack.md` en tient lieu chez qui l'a), les règles (`rules.md`) — puis des **fiches libres** au nom du métier (juridique : `societe.md`), sans plafond |
 | **commun aux deux** | `workflow.md` — comment procéder : les gestes qu'on ne redécouvre pas | idem |
 | **écrire les faits** | à la demande de l'humain : ` # fact-ok` au commit ; un nom nouveau demande ` # fact-neuf` | c'est son travail : la garde de commit et la garde B6 sont levées, et le plafond des noms aussi |
@@ -563,9 +560,8 @@ ouvertures et le nombre de fiches froides.
 pièce ③ est `harnais curateur`, qu'on lance : il calcule ces seuils note par
 note, montre les notes dont la confiance est tombée sous son point de départ
 (« démenties par un résultat — à rejouer »), et range avec `--appliquer` — il
-archive, il n'efface jamais. Jusqu'au 11/09/2026 il vivait dans les outils du
-poste, donc sur un seul Mac : ailleurs, la confiance calculée n'avait aucun
-lecteur (audit du 11/09).
+archive, il n'efface jamais. Jusqu'au 11/09/2026 il vivait hors du
+paquet : la confiance calculée n'avait alors aucun lecteur ailleurs (audit du 11/09).
 
 > **Le piège mesuré :** ce compteur a tourné neuf heures en n'enregistrant
 > **rien**. Il écoutait l'outil de lecture, alors que l'agent lisait ses notes
@@ -851,7 +847,7 @@ bloquée — et un poste Windows resté en 0.11.1.
 | | |
 |---|---|
 | **Le prix** | un hook chaud : 21 ms en Python contre 5 ms en Rust, soit environ 12 s de plus par séance (mesuré le 12/10/2026) |
-| **Le gain** | rien à compiler, plus de chaîne, plus de binaire en retard sur son source, un seul code pour Mac et Windows |
+| **Le gain** | rien à compiler, plus de chaîne, plus de binaire en retard sur son source, un seul code pour tous les systèmes |
 | **La précondition** | un vrai Python sur chaque poste — ce que le Rust évitait. **Pas mesuré sur Windows** |
 | **Le retour arrière** | l'étiquette `v0.12.8` garde le Rust |
 
@@ -1079,9 +1075,7 @@ Dire ce qu'un système ne couvre pas vaut mieux que de le laisser découvrir.
   produit trois agents qui se marchent dessus, harnais ou pas.
 - **Ça ne tourne pas sans Python.** Le lanceur le dit, mais il ne le remplace
   pas : sans interpréteur, aucune garde ne part (le garde de commit refuse).
-- **Ça n'écrit rien hors du projet.** Depuis le 08/10/2026, plus aucune note
-  ne part vers les Rappels du commanditaire : B2, B3 et la moitié de B4, qui
-  lisaient ses réponses là-bas, sont retirées. Ce qui l'attend vit dans le todo
+- **Ça n'envoie rien à une autre application.** Ce qui attend l'humain vit dans le todo
   de l'agent et se pose dans le message de fin de tour.
 
 ---

@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """LA FIN DE TOUR — hook `Stop`. Ce qui attend le commanditaire.
 
-Port de `harnais/src/attente.rs` (Rust 0.12.8), lui-même port de `hooks/attente.py`,
+Port de `harnais/src/attente.rs` (Rust 0.12.8), lui-même port de `hooks/attente.py` (retiré ; dans l'historique avant 9011282),
 le plus gros du harnais. `.mind/todo.md` était réclamé par le garde de commit ;
 mesuré le 06/09/2026, un agent qui analyse, qui est bloqué maintenant, ou qui n'a
 pas encore commité n'écrivait donc RIEN — 124 demandes s'étaient accumulées sur 10
@@ -10,8 +10,7 @@ projets sans qu'aucune ne remonte. `Stop` est le seul instant qui coïncide avec
 
 DEUX CHOSES, DANS CET ORDRE : il BLOQUE (code 2) si du code a bougé sans que le
 todo suive, et il garde la FORME de ce qui attend le commanditaire dans le todo. Il
-n'écrit nulle part ailleurs : plus de Rappels depuis le 08/10/2026 (décision du
-commanditaire : seule la todo est tenue).
+n'écrit nulle part ailleurs : seule la todo est tenue.
 
 FAIL-OPEN PARTOUT, ET SILENCIEUX. Le seul code 2 est celui des gardes, et chacun
 est borné par un témoin : on ne bloque QU'UNE FOIS par état. Sans garde, un agent
@@ -106,9 +105,8 @@ CONSTAT_BUDGET = 25.0
 
 # L'ÉCHÉANCE COMMUNE DE LA FIN DE TOUR. Le hook est déclaré à 40 s, et un hook
 # tué ne dit rien : l'agent rend la main, et ça ressemble à « rien à signaler ».
-# Relevé par l'audit (P6) : 25 s de constats + 25 s par appel aux Rappels
-# dépassaient déjà la limite ; un verrou de 20 s s'y est ajouté depuis. Plutôt
-# que de retoucher chaque chiffre, chaque étape bornée prend AU PLUS ce qui
+# Relevé par l'audit (P6) : les étapes, chacune sous sa propre limite, la
+# dépassaient ensemble. Plutôt que de retoucher chaque chiffre, chaque étape bornée prend AU PLUS ce qui
 # reste avant l'échéance ; ce qui n'a plus le temps échoue comme un délai
 # dépassé, et les chemins existants le DISENT. 4 s de marge pour parler.
 ECHEANCE_S = 36.0
@@ -123,7 +121,7 @@ def reste_s():
 
 CARNET_MAX = 2
 # Combien de fois une ligne mal formée est rappelée avant qu'on la laisse.
-RAPPELS_FORME = 2
+RENVOIS_FORME = 2
 TIENT = "TIENT"
 TOMBE = "TOMBÉ"
 MUET = "MUET"
@@ -236,7 +234,7 @@ def journal(quoi, detail):
     LE HARNAIS N'AVAIT AUCUN INSTRUMENT SUR LUI-MÊME. Neuf sorties bloquantes
     tournaient tous les jours et rien n'écrivait laquelle partait — c'est
     exactement le défaut qu'il traque : un mécanisme sans trace. Le contenu du
-    message n'y va PAS : il porte du texte venu des Rappels, donc du dehors."""
+    message n'y va PAS : il peut porter du texte venu du dehors."""
     agent, session, _ = ctx()
     mkdirs(etat_dir())
     ajoute(journal_f(), "%s\t%s\t%s\t%s\t%s\n" % (
@@ -1295,9 +1293,7 @@ def nom_agent(racine):
 # ── LES DEMANDES DU FIL — `!cible` (11/09/2026) ───────────────────────────
 # Ce que le commanditaire tape dans la conversation n'était stocké nulle part : aucune
 # garde ne voyait une demande à moitié traitée, et elle disparaissait avec le
-# fil. Les Rappels avaient leur canal descendant (B4) ; le fil n'en avait pas,
-# et sur le PC il n'y a pas de Rappels du tout. Proposé par un audit, décidé par
-# le commanditaire avec ce mot-là.
+# fil. Proposé par un audit, décidé par le commanditaire avec ce mot-là.
 #
 # LE MARQUEUR EST EXPLICITE, et c'est sa contrainte : sans lui, un message reste
 # ce qu'il était. L'ENTRÉE (le briefing) écrit la ligne au todo et un témoin par
@@ -1453,15 +1449,6 @@ class Att(object):
         self.titre, self.corps, self.i, self.tombe = titre, corps, i, tombe
 
 
-NOTION_MAX = 3
-
-
-def lien_notion(texte):
-    """Une ligne de la base Notion : l'adresse et l'identifiant de 32 caractères
-    de la page. « notion.so » seul, ou « voir Notion », ne suffisent pas."""
-    return _re(r"notion\.(?:so|site|com)/\S*?[0-9a-f]{32}", "i").search(texte) is not None
-
-
 def aux_boutons(appel):
     """UNE QUESTION POSÉE AUX BOUTONS EST POSÉE (décision du commanditaire, 28/10/2026).
     Avant, seul le texte comptait : un agent qui posait sa question avec les
@@ -1577,29 +1564,6 @@ def questions_en_clair(message):
         if "?" in tete or ANNONCE.search(tete) or TETE_DE_REPONSE.search(tete):
             out.append(tete[:90])
     return out
-
-
-# L'ÉQUIPE À GUICHET (relevé du CTO, 22/12/2026). `HARNAIS_GUICHET` nomme le pair qui
-# reçoit les questions de l'équipe (QA). Les autres membres lui posent les leurs, par
-# message ; seul le oui de Production va à l'humain, aux boutons, au moment du geste.
-PRODUCTION = _re(r"(?i)\bprod(?:uction)?\b|\ben ligne\b")
-
-
-def guichet_de(data):
-    """Le guichet de l'équipe quand l'agent qui finit ce tour en est un MEMBRE, sinon None."""
-    guichet = (os.environ.get("HARNAIS_GUICHET") or "").strip()
-    if not guichet:
-        return None
-    depart = os.environ.get("CLAUDE_PROJECT_DIR") or (
-        data.get("cwd") if isinstance(data, dict) else "") or os.getcwd()
-    try:
-        import production as P
-        agent = P.agent_appelant(depart)
-    except Exception:
-        return None
-    if not agent or agent.lower() == guichet.lower():
-        return None
-    return guichet
 
 
 def point_d_entree(data):
@@ -1822,8 +1786,7 @@ def main(entree):
     # UNE SESSION NON INTERACTIVE N'EST PAS L'AGENT (11/09/2026). Lancée dans
     # son dossier — sonde « réponds OK », juge du relecteur, ouvrier `-p` —
     # elle en a tous les droits, et ce hook la traitait comme lui : le 10/09 à
-    # 23 h 54 il a renvoyé une sonde au travail, qui a réécrit le todo et, avec
-    # deux juges, dupliqué des rappels. Mesuré : `sdk-cli` en `-p`, `cli` en
+    # 23 h 54 il a renvoyé une sonde au travail, qui a réécrit le todo. Mesuré : `sdk-cli` en `-p`, `cli` en
     # session normale. HARNAIS_JUGE : posé par le relecteur, au cas où.
     if os.environ.get("CLAUDE_CODE_ENTRYPOINT") == "sdk-cli" or "HARNAIS_JUGE" in os.environ:
         sortie(0)
@@ -1894,12 +1857,6 @@ def main(entree):
     # carnet, faits, réponses du commanditaire) renvoient toujours : elles se
     # satisfont en travaillant, pas en réécrivant.
     deja_renvoye = data.get("stop_hook_active") is True
-    # LE CANAL NOTION (30/09/2026 : plus de notes dans les Rappels, tout passe
-    # par Notion). Posé par projet, dans les
-    # réglages des agents : `HARNAIS_CANAL=notion`. Alors plus rien ne part vers
-    # les Rappels ni n'en est lu, et chaque question pour le commanditaire doit
-    # porter le lien de sa ligne dans la base Décisions (garde B14).
-    notion = os.environ.get("HARNAIS_CANAL", "").strip() == "notion"
     sid = data.get("session_id")
     session = "".join(c for c in (sid if isinstance(sid, str) else "x")
                       if (c.isascii() and c.isalnum()) or c == "_" or c == "-")[:64]
@@ -1956,8 +1913,7 @@ def main(entree):
                        "B20-sans-etape", str(len(code)))
 
     # --- 1 ter ter. CE QU'IL T'A DEMANDÉ DANS LE FIL — `!cible` -------------
-    # La même garde que la précédente, seconde source : la conversation. Elle ne
-    # dépend pas des Rappels, donc elle tient aussi là où ils n'existent pas.
+    # La même garde que la précédente, seconde source : la conversation.
     f = os.path.join(ed, slug(agent) + ".cibles")
     r = cibles_a_rappeler(f, lis(todo))
     if r:
@@ -2087,20 +2043,14 @@ def main(entree):
             liste = "\n".join("  ✗ %s" % t for t in a_taper[:3])
             sortie(2, MSG_B17.format(liste), "B17-commande", str(len(a_taper)))
         # Au même endroit, et pour la même raison : ce que le commanditaire lit.
-        guichet = guichet_de(data)
         annonces = annonces_sans_question(dernier_message(data))
         if annonces:
-            if guichet:
-                sortie(2, MSG_B18_GUICHET.format(annonces[0], guichet), "B18-annonce", str(len(annonces)))
             sortie(2, MSG_B18.format(annonces[0]), "B18-annonce", str(len(annonces)))
         # Les boutons OBLIGATOIRES là où quelqu'un peut répondre : une session
-        # lancée sans personne (`sdk-*`) ou d'origine inconnue garde le clair. Un
-        # membre d'une équipe à guichet pose au guichet, sauf le oui de Production.
+        # lancée sans personne (`sdk-*`) ou d'origine inconnue garde le clair.
         entree = point_d_entree(data)
         if entree and not entree.startswith("sdk"):
             en_clair = questions_en_clair(dernier_message(data))
-            if en_clair and guichet and not PRODUCTION.search(dernier_message(data) or ""):
-                en_clair = []
             if en_clair:
                 sortie(2, MSG_B19.format(en_clair[0]), "B19-boutons", str(len(en_clair)))
     # LE MÊME ENDROIT RAPPELLE QUE LE MODE AUTO A REFUSÉ UN GESTE : le hook de
@@ -2124,6 +2074,18 @@ def main(entree):
         _tp = data.get("transcript_path")
         parcours.observe(_ag, lis(todo),
                          os.path.dirname(_tp) if isinstance(_tp, str) and _tp else None)
+
+    # --- B24 — CE QUI ATTEND DANS LA FILE HUD. Voir `file_hud.py`.
+    import file_hud as _file
+    _f = _file.garde(session, data.get("transcript_path"), ed)
+    if _f:
+        sortie(2, _f, "B24-file-hud", "1")
+    # L'HUMAIN D'ABORD (29/12/2026) : rendre la main fait partir sa demande. Tout ce
+    # qui suit peut attendre — faits à trancher, état à la clôture, courrier d'un
+    # coéquipier, tri de la todo — et rien n'en est consommé ici : le premier tour
+    # sans file le rejoue. Ce qui précède garde le travail et ce que l'humain lit.
+    if _file.en_attente(session):
+        sortie(0)
 
     # --- 1 nonies. B21 — LES FAITS PROPOSÉS, TRANCHÉS EN FIN DE CHANTIER -----
     # Lot 3.2 (décision de l'humain du 20/12/2026 : « aux boutons, en fin de
@@ -2166,26 +2128,11 @@ def main(entree):
                     taille=_etat.MSG_B22_TAILLE.format(n=_n, max=_etat.ETAT_MAX)
                     if _n > _etat.ETAT_MAX else ""), "B22-etat-a-la-cloture", str(_n))
 
-    # --- B24 — CE QUI ATTEND DANS LA FILE HUD. Voir `file_hud.py`.
-    import file_hud as _file
-    _f = _file.garde(session, data.get("transcript_path"), ed)
-    if _f:
-        sortie(2, _f, "B24-file-hud", "1")
-
     # --- B25 — UN MESSAGE D'UN COÉQUIPIER ARRIVÉ PENDANT LE TOUR. Voir `boite.py`.
     import boite as _boite
     _m = _boite.releve(memoire.depart_defaut())
     if _m:
         sortie(2, "attente : " + _m, "B25-boite", "1")
-
-    # --- 1 undecies. B23 — UNE CONVERSATION NEUVE PAR CHANTIER, SUR UN CLIC ---
-    # L'humain, 24/12/2026. Après les gardes d'état : on ne repart de zéro qu'avec
-    # la todo et l'état écrits. Voir `neuf.py` ; dormante hors des pilotes.
-    import neuf as _neuf
-    _n = _neuf.garde(memoire.depart_defaut(), lis(todo), session,
-                     data.get("transcript_path"), ed)
-    if _n:
-        sortie(2, _n, "B23-neuf", "1")
 
     # --- 2. composer ce qui attend le commanditaire ----------------------------------
     # Mesuré : trop pour être payé à chaque tour, d'où la garde sur la date du
@@ -2360,7 +2307,7 @@ def main(entree):
         for l in lis(vus_f).split("\n"):
             m = l.split()
             if m:
-                n = _i64(m[1], RAPPELS_FORME) if len(m) > 1 else RAPPELS_FORME
+                n = _i64(m[1], RENVOIS_FORME) if len(m) > 1 else RENVOIS_FORME
                 deja.pop(m[0], None)
                 deja[m[0]] = n
         fr, rp, mr = fini_re(), reponse_re(), motif_re()
@@ -2374,7 +2321,7 @@ def main(entree):
             return forme(t) and mr.search(t.corps) is not None
 
         mauvais = [t for t in attente
-                   if not bien(t) and deja.get(sha12(t.titre), 0) < RAPPELS_FORME]
+                   if not bien(t) and deja.get(sha12(t.titre), 0) < RENVOIS_FORME]
         # Une ligne CORRIGÉE est classée : on ne la recomptera jamais. Une ligne
         # encore mauvaise voit son compteur monter — et rien d'autre ne bouge.
         h_mauvais = [sha12(t.titre) for t in mauvais]
@@ -2383,7 +2330,7 @@ def main(entree):
         for t in attente:
             h = sha12(t.titre)
             if bien(t):
-                v = RAPPELS_FORME
+                v = RENVOIS_FORME
             elif h in h_mauvais:
                 v = deja.get(h, 0) + 1
             else:
@@ -2514,32 +2461,6 @@ def main(entree):
         ecrit(vus_r, "\n".join(sorted(set(deja_r + deposes))))
         lance_relecture()
 
-    # --- 3 bis. LE CANAL NOTION : chaque question porte sa ligne ------------
-    # Le hook ne lit pas Notion (il faudrait une clé sur le Mac ; choix du
-    # commanditaire le 30/09). Il exige le LIEN de la ligne
-    # Décisions — une adresse Notion avec l'identifiant de la page. Garde
-    # d'ÉTAT : elle renvoie même après un premier renvoi, mais pas plus de
-    # NOTION_MAX fois de suite dans une session — au-delà, elle laisse finir
-    # et le dit au commanditaire, plutôt que de tourner en rond.
-    if notion:
-        sans = [t for t in attente if not lien_notion("%s\n%s" % (t.titre, t.corps))]
-        f_n = os.path.join(ed, session + ".notion")
-        n = _i64(lis(f_n).strip(), 0)
-        if sans:
-            ech = "\n".join("  · %s" % t.titre for t in sans[:4])
-            if n < NOTION_MAX:
-                ecrit(f_n, str(n + 1))
-                sortie(2, MSG_B14.format(len(sans), ech, ou_todo, NOTION_MAX),
-                       "B14-notion", str(len(sans)))
-            try:
-                os.remove(f_n)
-            except OSError:
-                pass
-            dit_sans_bloquer(MSG_NOTION_FIN.format(agent, len(sans)))
-        try:
-            os.remove(f_n)
-        except OSError:
-            pass
     ecrit(dernier, empreinte)
 
     # --- 5. DIRE À L'AGENT CE QUI EST TOMBÉ --------------------------------
@@ -2718,8 +2639,6 @@ MSG_B1 = (
     "\n"
     "Le commanditaire est CEO — PAS de nom de fichier, de fonction ni de variable d'environnement.\n"
     "\n"
-    "SI TON PROJET A UN GUICHET DES QUESTIONS (un pair qui les reçoit, comme QA), c'est à lui que tu l'adresses (`@QA`) et que tu l'envoies par message, pas à `@user`.\n"
-    "\n"
     "LE MOTIF EST OBLIGATOIRE : `motif → …`, un seul mot de cette liste — irréversible, production, argent, données, hors du poste, cap, périmètre. Sans motif, ce n'est pas à lui de trancher : décide, note l'hypothèse dans les décisions, et dis en fin de tour ce que tu as fait et comment le défaire. Une question dont la réponse est un fait que tu peux mesurer ne se pose pas : mesure-le.\n"
     "\n"
     "ET POSE-LA AUX BOUTONS : tout `@user` que tu écris ce tour-ci se pose AUSSI avec les boutons de l'app (l'outil AskUserQuestion : quatre questions au plus par appel, deux à quatre voies chacune), et tu attends sa réponse. En clair dans ton message de fin de tour seulement si les boutons te manquent. Le todo est le filet pour quand il n'est pas là ; il ne remplace pas la question.\n"
@@ -2860,22 +2779,6 @@ MSG_B12 = (
     "Ce qui est interdit : passer outre sans rien écrire. Je ne te le redirai pas pour ces lignes-là — elles seront rejugées si elles repartent inchangées."
 )
 
-MSG_B14 = (
-    "attente : {} question(s) pour le commanditaire n'ont pas leur ligne dans la base Décisions de Notion :\n"
-    "\n"
-    "{}\n"
-    "\n"
-    "Sur ce projet, il lit ses questions dans Notion › BACKLOG › Décisions. Pour chacune, crée la ligne (🔴 À trancher, Demandé par, Options numérotées, Bloque, Plan relié), puis ajoute son lien sous la question dans `{}` :\n"
-    "\n"
-    "      ↳ https://www.notion.so/…\n"
-    "\n"
-    "Si Notion ne répond pas, dis-le dans ton message : au bout de {} renvois, je laisse finir et je le signale au commanditaire."
-)
-
-MSG_NOTION_FIN = (
-    "{} termine avec {} question(s) sans ligne dans Décisions (Notion) — la liste de ses questions est dans son todo."
-)
-
 MSG_B9 = (
     "attente : {} constat(s) ne tiennent plus — leur propre vérification dit le contraire, DEUX FOIS DE SUITE :\n"
     "\n"
@@ -2898,20 +2801,6 @@ MSG_B18 = (
     "Si elle ne lui revient pas (aucun motif : irréversible, production, argent, données, hors du poste, cap, périmètre), décide toi-même, note l'hypothèse dans les décisions, et retire la phrase.\n"
     "\n"
     "Si les boutons te manquent, écris la question en entier dans ton message, voies numérotées comprises — jamais « ta réponse est attendue » seule.\n"
-    "\n"
-    "Je ne te le redemande pas une seconde fois : c'est un avertissement, pas un blocage permanent."
-)
-
-MSG_B18_GUICHET = (
-    "attente : ton message annonce qu'une décision est attendue, sans la poser : « {0} ».\n"
-    "\n"
-    "Dans ton équipe, les questions vont au guichet ({1}) : pose-la-lui par message, question "
-    "fermée, voies numérotées, ce que chacune déclenche, `motif → …` — et note-la `@{1}` dans ta "
-    "todo. Une seule exception : le oui de Production, que tu demandes toi-même à l'humain, aux "
-    "boutons de l'app (AskUserQuestion), au moment du geste.\n"
-    "\n"
-    "Si la décision est à toi (aucun motif : irréversible, production, argent, données, hors du "
-    "poste, cap, périmètre), décide, note l'hypothèse dans les décisions, et retire la phrase.\n"
     "\n"
     "Je ne te le redemande pas une seconde fois : c'est un avertissement, pas un blocage permanent."
 )

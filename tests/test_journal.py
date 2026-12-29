@@ -98,5 +98,100 @@ class Equipe(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(po, journal.DOSSIER)))
         self.assertFalse(os.path.exists(os.path.join(x, journal.DOSSIER)))
 
+
+class FichierEntier(unittest.TestCase):
+    """Le fichier du jour, au caractère près, dans un vrai dépôt. Repris du contrôle à
+    témoin figé `diff-journal.py`, retiré le 28/12/2026 : mêmes cas, même texte."""
+
+    ENTREE = ("\n## HH:MM · `HASH` · main%s\n\n**Un sujet de commit**\n\n"
+              "- `src/a.rs`\n- `src/b.rs`\n\n<!-- Alex Martin -->\n")
+    ENTETE = ("# Journal — JOUR\n\nÉcrit par le hook `journal` à chaque commit. **Append-only** : "
+              "on n'y réécrit rien, on n'y compresse rien.\n")
+
+    @classmethod
+    def setUpClass(cls):
+        import shutil
+        import tempfile
+        cls.modele = os.path.realpath(tempfile.mkdtemp(prefix="journal-modele-"))
+        cls.addClassCleanup(shutil.rmtree, cls.modele, True)
+        for rel, texte in (("src/a.rs", "un\n"), ("src/b.rs", "deux\n"), (".logs/vieux.md", "x\n")):
+            f = os.path.join(cls.modele, rel)
+            os.makedirs(os.path.dirname(f), exist_ok=True)
+            with open(f, "w", encoding="utf-8") as h:
+                h.write(texte)
+        cls.git(cls.modele, "init", "-q", "-b", "main")
+        cls.git(cls.modele, "add", "-A")
+        cls.git(cls.modele, "commit", "-q", "-m", "Un sujet de commit")
+
+    def setUp(self):
+        import shutil
+        import tempfile
+        bac = os.path.realpath(tempfile.mkdtemp(prefix="journal-entier-"))
+        self.addCleanup(shutil.rmtree, bac, True)
+        self.d = os.path.join(bac, "projet")
+        shutil.copytree(self.modele, self.d)
+
+    @staticmethod
+    def git(d, *a):
+        import subprocess
+        # L'identité de l'environnement prime sur `-c` : une chaîne qui en pose une faussait l'essai.
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("GIT_AUTHOR_", "GIT_COMMITTER_"))}
+        subprocess.run(["git", "-c", "user.name=Alex Martin", "-c", "user.email=m@x"] + list(a),
+                       cwd=d, check=True, capture_output=True, env=env)
+
+    def joue(self, commande, agent=None):
+        import json
+        from unittest import mock
+        env = {k: v for k, v in os.environ.items() if k != "CLAUDE_PROJECT_DIR"}
+        if agent:
+            env["CLAUDE_PROJECT_DIR"] = os.path.join(self.d, agent)
+            os.makedirs(env["CLAUDE_PROJECT_DIR"], exist_ok=True)
+        ici = os.getcwd()
+        os.chdir(self.d)
+        try:
+            with mock.patch.dict(os.environ, env, clear=True):
+                journal.main(json.dumps({"tool_name": "Bash", "tool_input": {"command": commande}}))
+        finally:
+            os.chdir(ici)
+
+    def lis(self):
+        """`{nom: texte}`, l'heure, l'empreinte et le jour neutralisés."""
+        import re
+        rendu = {}
+        for n in os.listdir(os.path.join(self.d, ".logs")):
+            if n != "vieux.md":
+                with open(os.path.join(self.d, ".logs", n), encoding="utf-8", newline="") as h:
+                    t = re.sub(r"## \d\d:\d\d · `[0-9a-f]+`", "## HH:MM · `HASH`", h.read())
+                rendu[re.sub(r"\d{4}-\d\d-\d\d", "JOUR", n)] = re.sub(r"\d{4}-\d\d-\d\d", "JOUR", t)
+        return rendu
+
+    def test_un_commit_ecrit_l_entete_du_jour_puis_l_entree(self):
+        self.joue("git commit -m 'x'")
+        self.assertEqual(self.lis(), {"JOUR.md": self.ENTETE + self.ENTREE % ""})
+
+    def test_une_reecriture_se_dit(self):
+        self.joue("git commit --amend -m 'x'")
+        self.assertEqual(self.lis(), {"JOUR.md": self.ENTETE + self.ENTREE % " · réécriture (`--amend`)"})
+
+    def test_hors_commit_rien_n_est_ecrit(self):
+        self.joue("git status")
+        self.assertEqual(self.lis(), {})
+
+    def test_en_equipe_le_fichier_porte_le_nom_de_l_agent(self):
+        self.joue("git commit -m 'x'", "agents/Alpha PO")
+        self.assertEqual(self.lis(), {"JOUR-Alpha-PO.md": self.ENTETE + self.ENTREE % ""})
+
+    def test_le_meme_commit_ne_s_ecrit_qu_une_fois_et_le_suivant_s_ajoute(self):
+        self.joue("git commit -m x")
+        self.joue("git commit -m x")
+        self.assertEqual(self.lis(), {"JOUR.md": self.ENTETE + self.ENTREE % ""})
+        self.git(self.d, "commit", "-q", "--allow-empty", "-m", "Un autre")
+        self.joue("git commit -m x")
+        t = self.lis()["JOUR.md"]
+        self.assertTrue(t.startswith(self.ENTETE + self.ENTREE % ""), "l'entrée d'avant n'est pas réécrite")
+        self.assertEqual(t.count("# Journal"), 1)
+        self.assertIn("**Un autre**", t)
+
+
 if __name__ == "__main__":
     unittest.main()

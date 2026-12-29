@@ -179,9 +179,9 @@ class UnDossierParAgent(unittest.TestCase):
             qa = h.read()
         with open(j(self.x, "agents", "NXT", "CLAUDE.md"), encoding="utf-8") as h:
             nxt = h.read()
-        self.assertIn("guichet des questions", qa)
+        self.assertIn("posent eux-mêmes à l'humain", qa, "un agent bloqué ne passe pas par QA (29/12/2026)")
         self.assertIn("# QA — rôle", qa)
-        self.assertIn("demande une passe à QA", nxt, "le guichet est NOMMÉ d'après l'équipe")
+        self.assertIn("demande une passe à QA", nxt, "QA est NOMMÉ d'après l'équipe")
         for t in (qa, nxt):
             self.assertNotRegex(t, r"\{[A-Z]+\}", "aucun champ laissé à remplir par la machine")
         self.assertIn("rôle type QA", out)
@@ -196,7 +196,7 @@ class UnDossierParAgent(unittest.TestCase):
             self.assertIn("equipe-CLAUDE.md", out, "un CLAUDE.md existant n'est jamais écrasé")
         else:
             with open(racine, encoding="utf-8") as h:
-                self.assertIn("guichet unique des questions", h.read())
+                self.assertIn("Une question qui bloque se pose à l'humain", h.read())
         # TÉMOIN : sans modèle, le rôle reste à remplir.
         code, out = self.lance("--agents", "Annexe", "--apply")
         self.assertEqual(code, 0, out)

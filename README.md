@@ -16,35 +16,25 @@ de mise à jour. Pour comprendre ce qu'il fait et pourquoi, lire
 
 | | |
 |---|---|
-| `hooks/hooks.json` | les dix-sept déclencheurs — briefing d'entrée (deux), garde de commit, garde de la Production, verrou des consignes, garde du coffre et son témoin, garde des sous-agents, garde de l'ouverture de session, garde des questions, garde des envois, journal, compteur d'usage de la mémoire (deux), la note d'un refus du mode auto, la fin de tour qui porte les vingt-trois gardes, et celle des tâches Notion (éteinte sauf réglage). Chacun lance le lanceur, rien d'autre |
+| `hooks/hooks.json` | les dix-neuf déclencheurs — briefing (deux), fiche du projet nommé (experts), garde des commandes (commit, Production, envois), garde du coffre et son témoin, verrou des consignes, garde des contournements, garde de l'ouverture de session, garde des questions, garde des messages entre agents, garde des sous-agents, garde des artefacts et son relevé, journal, compteur d'usage de la mémoire (deux), la note d'un refus du mode auto, la fin de tour qui porte les vingt-et-une gardes. Chacun lance le lanceur, rien d'autre |
 | `bin/harnais` | le lanceur, un script `sh` : il cherche un vrai Python, lance `py/main.py`, et **dit** quand il n'en trouve pas |
 | `py/` | le programme : du Python (3.9 au moins), bibliothèque standard seule, rien à compiler ni à installer d'autre que Python lui-même |
-| `skills/` | les compétences : `agentic-adopte`, `agentic-agents`, `agentic-team`, `agentic-clean`, `agentic-init`, `project-init`, `publish-docs`, `caveman`, `powerbi-pilote`, `parcours`, `flux-donnees`, `fonctionnalite`, `contre-expertise` |
+| `skills/` | les compétences : `agentic-adopte`, `agentic-agents`, `agentic-team`, `agentic-clean`, `agentic-init`, `project-init`, `caveman`, `powerbi-pilote`, `parcours`, `flux-donnees`, `fonctionnalite`, `contre-expertise` |
 | `rechutes.md` | la liste de contrôle rejouée **avant d'affirmer**. C'est une **amorce** : dès que l'agent écrit la sienne, elle vit dans les données et celle-ci n'est plus lue |
 | `criteres-*.md` | les critères des deux juges — livrés avec le paquet, pour que l'agent jugé ne puisse pas les changer sans laisser de trace |
 
 Et dans le même dépôt, sans être chargé par les agents : `tests/` (les tests
 unitaires, `python3 -m unittest discover tests`), `controles/` (ce qui prouve que
-ça marche — voir son [`LISEZMOI.md`](controles/LISEZMOI.md)), `rappels/` (un petit
-programme Swift qui écrit dans les Rappels ; le harnais ne s'en sert plus depuis
-le 08/10/2026, il reste pour le gardien du poste du CTO). `atelier/` n'est pas au
-paquet : ce sont les outils du poste, tenus à part.
+ça marche — voir son [`LISEZMOI.md`](controles/LISEZMOI.md)).
 
-## Python, et pourquoi on y est revenu
+## Un vrai Python, et rien d'autre
 
-Le programme a été du Python, puis du Rust jusqu'à la 0.12.8, et **il est de
-nouveau du Python depuis le 12/10/2026** (décision du commanditaire). Le Rust ne gagnait que
-~20 s par séance (mesuré les 09 et 10/09/2026) ; son coût était ailleurs : la
-compilation — à la main, parce que la chaîne GitHub était bloquée — et un poste
-Windows resté en 0.11.1. Ce que le Rust achetait, « rien à installer sous
-Windows », redevient une précondition.
-
-| | |
-|---|---|
-| **Ce que ça coûte** | un hook chaud prend 21 ms en Python contre 5 ms en Rust — environ 12 s de plus par séance (mesuré le 12/10/2026) |
-| **Ce que ça rapporte** | plus de compilation, plus de chaîne qui construit Mac et Windows, plus de binaire qui peut être en retard sur son source : le programme **est** le source |
-| **Ce qu'il faut** | un vrai Python 3.9 au moins sur chaque poste. macOS : `brew install python`. Windows : python.org ou `winget install Python.Python.3.13`, en cochant « Add to PATH ». Éprouvé sous Windows par la CI (3.9 et 3.13) depuis la 0.19.0 ; pas encore sur un vrai poste |
-| **Retour arrière** | l'étiquette `v0.12.8` garde la dernière version Rust |
+Python 3.9 au moins sur chaque poste, bibliothèque standard seule : rien à compiler.
+macOS : `brew install python`. Windows : python.org ou
+`winget install Python.Python.3.13`, en cochant « Add to PATH ». Linux : celui du
+système. Un crochet coûte environ 20 ms une fois chaud. La suite d'essais passe sous
+Windows et sous Linux avant chaque version ; macOS se prouve à la main, par la chaîne
+`.github/workflows/paquet.yml`.
 
 Le lanceur évite deux pièges : le faux `python.exe` du Microsoft Store, qui ouvre
 le Store au lieu d'exécuter, et le relais `/usr/bin/python3` des outils Xcode
@@ -61,7 +51,7 @@ de commit (qui refuse), 1 pour les autres.
 
 `harnais version` rend deux mots : la version du paquet et l'empreinte de `py/`.
 
-## Monter un atelier sur une machine neuve (Mac ou Windows)
+## Monter un atelier sur une machine neuve (Windows, macOS ou Linux)
 
 > **À l'agent qui lit ceci sur une machine neuve** : suis ces étapes dans l'ordre ;
 > à chacune, dis ce qui est vérifié bon, vérifié mauvais ou pas mesuré, et arrête-toi
@@ -221,22 +211,6 @@ et lui refuse sans laissez-passer. Chaque ligne d'une commande est jugée : avan
 la 0.20.9, la deuxième passait, ici comme au garde de la Production. Une redirection
 (`> $S/push.txt 2>&1`) n'est pas une branche : avant la 0.20.14, un fichier de
 sortie nommé par une variable faisait demander le clic.
-
-## Un agent bloqué le dit au guichet (0.20.5)
-
-Le 14/12/2026, deux agents du compte pro sont restés 2 h 30 devant une fenêtre
-de confirmation que personne ne voyait. Chez un agent qui porte
-`HARNAIS_GUICHET=<agent>` dans son `env`, une fenêtre qui attend quelqu'un — une
-confirmation, une question aux boutons, une saisie demandée par un serveur MCP —
-donne aussitôt un tour à l'agent nommé, par l'outil des sessions : qui attend,
-quel genre de fenêtre, pour quel outil, depuis quand. Le message se dit
-automatique et ne cite ni la commande, ni la question : il arrive au guichet
-comme tapé par l'humain, et le texte d'un autre agent n'a pas à prendre cette
-voix (0.20.11). Rien sans la variable ; rien pour la fin de tour ordinaire ;
-une fois par fenêtre ; jamais de réveil : un guichet qui dort ne reçoit rien.
-Depuis la 1.0.3, rien non plus quand la conversation bloquée est reliée à l'app
-(l'humain y voit déjà la fenêtre), et l'avis ne compte plus comme une demande de
-l'humain.
 
 ## Ce qu'un agent refait d'une session à l'autre (0.20.6)
 
@@ -435,20 +409,6 @@ s'écrivent qu'à la demande de l'humain : il ouvre, lui seul.
 `production-commandes` nomme aussi un script quelconque : `deployer.sh` déclaré,
 `bash app/deployer.sh` est une mise en ligne, `cat deployer.sh` n'en est pas une.
 
-## Les tâches Notion restent à jour (sur réglage)
-
-Éteinte par défaut ; un projet l'allume en posant `HARNAIS_TACHES` dans les
-réglages de ses agents (un objet JSON : la base des tâches, le nom du secret de
-lecture, les valeurs qui disent « fini », la propriété qui porte la preuve).
-Alors, dans la copie du code d'une équipe, chaque commit cite sa tâche :
-`Tâche: <identifiant>`, `Tâche: <identifiant> fait` ou `Tâche: aucune` — sans
-cette ligne, la garde de commit refuse et dit quoi écrire. En fin de tour, chaque
-tâche citée par les commits du tour est lue dans Notion : citée « fait », elle
-doit en porter les valeurs et sa preuve ; citée seule, elle doit avoir été
-modifiée depuis le commit ; un identifiant inconnu ou hors de la base est refusé.
-Notion injoignable ou secret absent : un avertissement, jamais un blocage. Le
-secret, lu dans l'environnement ou au coffre, n'est jamais affiché.
-
 ## À chaque profil ses outils
 
 Les définitions d'outils sont relues à chaque tour : un agent qui porte des
@@ -519,18 +479,28 @@ qu'elle emporterait. Strictement à blanc : rien n'est écrit, rien ne part.
 
 HUD en fait un onglet « Sauvegarde ».
 
-    harnais sauvegarde preparer  --racine R --depot-local D --agents a,b [--go] [--json]
+    harnais sauvegarde preparer  --racine R --depot-local D --agents a,b [--tete-distante C|aucune] [--go] [--json]
     harnais sauvegarde restaurer --depuis D --racine R [--agents a,b] [--go] [--json]
 
 `preparer` recopie les agents NOMMÉS (leur clé, dite par l'inventaire ; `compte`
 pour le compte) dans un dépôt git local et y fait un commit daté. Un fichier est
 rejugé au moment d'être écrit ; un fichier disparu est retiré ; un agent non nommé
-n'est ni lu ni retiré. `restaurer` remet une sauvegarde sur un poste : un fichier
+n'est pas lu et sort du dépôt (`retirees`) ; un agent nommé mais introuvable sur le
+poste garde sa dernière copie.
+
+**Ce qui part est ce qui est choisi et montré, historique compris.** Ce qui n'est pas
+encore parti tient en un seul commit, posé sur le dernier envoyé : un fichier ajouté
+puis retiré entre deux envois n'apparaît nulle part au distant. Une préparation arrêtée
+en route ferme l'envoi jusqu'à la suivante. Un envoi dont la réponse s'est perdue est
+noté : `preparer` refuse alors (code `tete_distante_requise`) tant qu'on ne lui donne pas
+la tête du distant, relue, par `--tete-distante`.
+
+`restaurer` remet une sauvegarde sur un poste : un fichier
 absent est créé, un fichier qui diffère est montré, et avec `--go` remplacé après
 une copie de l'existant à côté de lui. Les deux sont à blanc sans `--go`. Rien
 n'est envoyé par ces deux-là.
 
-Avant chaque commit, `preparer` relit le contenu indexé (chemins et octets) contre les
+Avant chaque commit, `preparer` relit tout ce qui n'est pas encore parti (chemins et octets) contre les
 secrets et les listes locales du poste : une seule touche, et rien n'est commité ; il
 rend le chemin et la liste touchée, jamais le terme. Seuls les chemins qu'il écrit
 entrent dans l'index : un fichier déposé par un tiers dans le dépôt local, ou un
@@ -549,8 +519,11 @@ un dépôt changé hors de la sauvegarde, un dernier commit qui ne vient pas d'e
 poste sans liste locale de mentions. Jamais forcé : un distant qui a des commits que
 le poste n'a pas fait refuser l'envoi. Au premier envoi, l'historique git étant
 définitif, `--vu` doit porter l'arbre montré à l'humain : sinon l'état est « a_voir ».
-Sans réseau, l'état dit « en retard ». Chaque tentative est notée dans le dossier git
+Tout ce qui part est relu juste avant, avec les listes du jour (`bloque`), et une
+histoire à plusieurs commits est refusée. Sans réseau, l'état dit « en retard ». Chaque tentative est notée dans le dossier git
 du dépôt local (`harnais-envois.jsonl` : commit, arbre, fichiers), hors de ce qui part.
+`pousse` dit si la poussée a été lancée : à vrai, seule une relecture du distant prouve que
+rien n'est parti (une connexion coupée rend « en retard », pas « refusé »).
 
 Les réglages du poste, une entrée par ligne, jamais dans le paquet :
 - `~/.claude/harnais-sauvegarde-mentions` : les mentions que le poste interdit de
@@ -605,11 +578,8 @@ accusé de réception en coûte deux et n'apporte rien.
   question, un fait qui change quelque chose. Un accusé envoyé « pour info » par une
   application de suivi (`information: true` : il attend le tour suivant du
   destinataire sans en ouvrir un) passe aussi.
-- **L'équipe à guichet** (`HARNAIS_GUICHET`) : un membre pose ses questions au
-  guichet, par message ; seul le oui de la Production va à l'humain, aux boutons.
-  Les gardes de fin de tour ne le renvoient plus aux boutons pour le reste.
 - **Le gabarit d'équipe** dit la règle : un message ne part que pour une action
-  ou une question qui bloque ; le guichet lit l'avancement au lieu de le
+  ou une question qui bloque ; QA lit l'avancement au lieu de le
   demander ; tâche finie, conversation close.
 - **`harnais verifie [versions|marche] [--json]`** : une vérification du harnais,
   un résultat daté dans `~/.claude/verifications/` (le dernier, plus un
@@ -746,7 +716,9 @@ dans un second processus et rend la réponse dans sa forme :
 Les variables `env` propres au harnais (`HARNAIS_*`, `ATTENTE_*`, `CLAUDE_MEMOIRE_*`)
 déclarées dans les réglages Claude (machine, projet, local) sont transmises aux
 gardes rejouées. Le verrou des consignes protège aussi `GEMINI.md`, `AGENTS.md`,
-`CLAUDE.local.md` et les dossiers `rules/` contre les agents non gardiens.
+`CLAUDE.local.md` et les dossiers `rules/` contre les agents non gardiens. Gardiens : le
+CTO, et les agents que le poste nomme dans `~/.claude/harnais-gardiens`, un par ligne ;
+seul un gardien écrit cette liste.
 
 La mémoire automatique de Claude Code (l'index, et son dossier) est servie au
 début de session (1.0.7), et `harnais aligne --go` repose la copie d'Antigravity
@@ -835,6 +807,16 @@ destinataire Claude au repos est en plus réveillé par une ligne postée dans s
 boîte de session ; la forme de cette ligne n'est pas documentée, essayée sur
 Claude Code 2.1.358 : si elle casse, le message attend le tour suivant.
 
+## Informer un agent sans le réveiller
+
+    harnais note "<agent>" "<texte>"
+
+Un message réveille son destinataire pour un tour complet. Une information, elle,
+s'écrit en note : n'importe quel agent où le paquet est inscrit la reçoit à son
+prochain message, une fois, et n'y répond pas. Deux agents du même nom se
+distinguent par leur équipe (`Équipe/Agent`). Dans une équipe, ce qui doit rester
+en trace va au carnet (`↗ agent : quoi`).
+
 ## Les savoir-faire sous Antigravity
 
 (1.0.11) Antigravity ne suit ni lien ni dossier hors du projet. Quand il est
@@ -858,7 +840,7 @@ un dépôt inconnu ne fait rien exécuter.
 (1.0.9) L'agent l'écrit avant de repartir neuf ou de changer d'outil ; sa
 conversation suivante le reçoit à son ouverture, une fois, sous Claude Code
 comme sous Antigravity. Pas à la reprise ni après un compactage : là, rien n'est
-perdu. La garde « repartir neuf » le demande d'elle-même.
+perdu.
 
 ## Savoir ce qui tourne vraiment
 

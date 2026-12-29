@@ -50,14 +50,12 @@ class CopieDuPaquet(unittest.TestCase):
         self.assertEqual(echecs, {})
         self.assertGreaterEqual(len([r for r in self.res_sain.values() if r["verdict"] == "OK"]), 10)
         self.assertEqual(self.res_sain["avant-commit"]["verdict"], "OK")
-        # Ce qui ne peut pas être essayé le dit, au lieu de passer pour bon.
-        self.assertEqual(self.res_sain["taches"]["verdict"], "PAS MESURÉ")
 
     def test_une_garde_qui_ne_refuse_plus_est_signalee(self):
         p = self.copie("coffre-muet")
         self.remplace(os.path.join(p, "py", "coffre.py"), "    motif = juge(d)\n",
                       "    motif = None\n")
-        r = leurre.essaie(p)
+        r = leurre.essaie(p, ("coffre", "consignes"))
         self.assertEqual(r["coffre"]["verdict"], "ÉCHEC")
         self.assertIn("pas refusé", r["coffre"]["detail"])
         self.assertEqual(r["consignes"]["verdict"], "OK", "les autres gardes ne sont pas touchées")
@@ -68,7 +66,7 @@ class CopieDuPaquet(unittest.TestCase):
         p = self.copie("avant-commit-muet")
         self.remplace(os.path.join(p, "py", "mind_guard.py"),
                       "    motif = juge_contenu(g, cmd)\n", "    motif = None\n")
-        r = leurre.essaie(p)
+        r = leurre.essaie(p, ("avant-commit", "garde-commande"))
         self.assertEqual(r["avant-commit"]["verdict"], "ÉCHEC")
         self.assertIn("pas refusé", r["avant-commit"]["detail"])
         self.assertEqual(r["garde-commande"]["verdict"], "OK")
@@ -78,7 +76,7 @@ class CopieDuPaquet(unittest.TestCase):
         self.remplace(os.path.join(p, "py", "main.py"),
                       '    "questions":     ("questions", "main", "stdin"),\n',
                       '    "questions":     ("questions", "n_existe_pas", "stdin"),\n')
-        r = leurre.essaie(p)
+        r = leurre.essaie(p, ("questions",))
         self.assertEqual(r["questions"]["verdict"], "ÉCHEC")
         self.assertIn("planté", r["questions"]["detail"])
 
@@ -91,7 +89,7 @@ class CopieDuPaquet(unittest.TestCase):
             bloc["hooks"] = [x for x in bloc["hooks"] if "\" consignes" not in x["command"]]
         with open(f, "w", encoding="utf-8") as h:
             json.dump(hj, h)
-        r = leurre.essaie(p)
+        r = leurre.essaie(p, ("consignes",))
         self.assertEqual(r["consignes"]["verdict"], "ÉCHEC")
         self.assertIn("aucun crochet", r["consignes"]["detail"])
 
@@ -99,14 +97,18 @@ class CopieDuPaquet(unittest.TestCase):
         p = self.copie("questions-refuse-tout")
         self.remplace(os.path.join(p, "py", "questions.py"), "def main(entree):\n",
                       "def main(entree):\n    entree = entree.replace('Motif', 'Mot')\n")
-        r = leurre.essaie(p)
+        r = leurre.essaie(p, ("questions",))
         self.assertEqual(r["questions"]["verdict"], "ÉCHEC")
         self.assertIn("légitime", r["questions"]["detail"])
+
+    def test_un_nom_de_garde_inconnu_leve_au_lieu_de_se_taire(self):
+        with self.assertRaises(ValueError):
+            leurre.essaie(self.sain, ("n-existe-pas",))
 
     def test_un_lanceur_absent_est_signale(self):
         p = self.copie("sans-lanceur")
         os.remove(os.path.join(p, "bin", "harnais"))
-        r = leurre.essaie(p)
+        r = leurre.essaie(p, ("attente", "coffre"))
         self.assertEqual(r["attente"]["verdict"], "ÉCHEC")
         self.assertEqual(r["coffre"]["verdict"], "ÉCHEC")
 

@@ -306,6 +306,13 @@ def main(entree):
     # `fact` : sans ce mot dans le texte brut, rien à faire, sans import.
     if "fact" in entree and lecture_d_un_fait(entree):
         return
+    # LA FILE DE HUD, sur une lecture seulement : Bash passe déjà par `journal`.
+    # Après la fiche de faits : un crochet ne rend qu'un objet JSON.
+    if '"Read"' in entree:
+        import file_hud
+        dit = file_hud.apres_outil(entree)
+        if dit:
+            print(dit)
     # LE CHEMIN « RIEN À FAIRE », SANS IMPORT : ni une note de mémoire ni un
     # appel qui en nomme une ne peut se passer de `.claude/projects/` dans son
     # texte. Une échappation JSON (`\uXXXX`, `\/`) pourrait le déguiser : on

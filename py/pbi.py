@@ -34,6 +34,7 @@ Format : PBIR (un dossier par page et par visuel). Un rapport encore au format d
 (`report.json` seul) est nommé comme tel, pas deviné.
 """
 import json
+import ntpath
 import os
 import re
 import socket
@@ -706,7 +707,7 @@ def _processus_desktop():
         m = re.search(r'-s\s+"([^"]+)"', p.get("CommandLine") or "")
         if not m:
             continue
-        ws = os.path.dirname(m.group(1).rstrip("\\/")).lower()
+        ws = ntpath.dirname(m.group(1).rstrip("\\/")).lower()   # un chemin Windows, où qu'on le lise
         d = desk.get(p.get("ParentProcessId")) or {}
         f = re.findall(r'"([^"]+\.(?:pbix|pbip))"', d.get("CommandLine") or "", re.I)
         out[ws] = (d.get("ProcessId"), f[-1] if f else None)

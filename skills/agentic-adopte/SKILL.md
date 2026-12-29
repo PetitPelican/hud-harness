@@ -107,7 +107,7 @@ lu.**
 
 `adopte` pose la mémoire d'un **développeur**. Un agent qui ne code pas (un juriste,
 un comptable) est un **expert** : il se déclare à part, en posant `HARNAIS_PROFIL=expert`
-dans la clé `env` des réglages de l'agent (comme `HARNAIS_CANAL`). Ses faits ne
+dans la clé `env` des réglages de l'agent (comme `HARNAIS_SYNCHRO`). Ses faits ne
 sont alors pas ceux d'un projet : un socle — nature (`base.md`), sources
 (`sources.md`), règles (`rules.md`), `workflow.md` — puis des fiches libres au nom
 du métier, un registre local ignoré par git pour ce qui identifie quelqu'un, et

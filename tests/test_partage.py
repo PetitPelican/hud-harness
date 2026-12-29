@@ -8,6 +8,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 ICI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(ICI, "..", "py"))
@@ -166,6 +167,39 @@ class Index(unittest.TestCase):
         partage.index(depot)
         r = subprocess.run(["git", "check-ignore", "-q", partage.NOM], cwd=depot)
         self.assertEqual(r.returncode, 0)
+
+    def test_jamais_un_dossier_git_qui_n_est_pas_un_depot(self):
+        """29/12/2026 : un `.git` réduit à `info/exclude`, posé deux dossiers trop haut, faisait
+        passer tout ce qui est dessous pour un dépôt. Même si git nomme un mauvais endroit,
+        rien n'y est créé — ici et pour les savoir-faire copiés."""
+        import memoire
+        import savoirs
+        depot = os.path.realpath(tempfile.mkdtemp(prefix="essai-partage-faux-"))
+        self.addCleanup(shutil.rmtree, depot, True)
+        subprocess.run(["git", "init", "-q", "x"], cwd=depot)
+        esp = os.path.join(depot, "x", "equipe", "shared")
+        ecris(esp, "copie/" + savoirs.MARQUE, "x")
+        ailleurs = os.path.join(depot, ".git")
+        vrai, lance = memoire.git, subprocess.run
+        faux = os.path.join(ailleurs, "info", "exclude")
+
+        def run(cmd, *a, **k):
+            if "--git-path" in cmd:
+                return subprocess.CompletedProcess(cmd, 0, faux, "")
+            return lance(cmd, *a, **k)
+        with mock.patch.object(memoire, "git", lambda d, a: faux if "--git-path" in a else vrai(d, a)), \
+                mock.patch.object(savoirs.subprocess, "run", side_effect=run):
+            self.assertFalse(partage.hors_git(esp))
+            savoirs._hors_de_git(esp)
+        self.assertFalse(os.path.exists(ailleurs), "aucun `.git` ne naît hors d'un dépôt")
+        # TÉMOIN : le vrai dépôt, même sans dossier `info`, reçoit les deux exclusions.
+        shutil.rmtree(os.path.join(depot, "x", ".git", "info"), ignore_errors=True)
+        self.assertTrue(partage.hors_git(esp))
+        savoirs._hors_de_git(esp)
+        with open(os.path.join(depot, "x", ".git", "info", "exclude"), encoding="utf-8") as h:
+            t = h.read()
+        self.assertIn("/equipe/shared/" + partage.NOM, t)
+        self.assertIn("/equipe/shared/copie/", t)
 
     def test_hors_d_un_depot_l_index_s_ecrit_quand_meme(self):
         self.assertFalse(partage.hors_git(self.d), "pas de dépôt : rien à exclure")

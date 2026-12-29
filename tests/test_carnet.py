@@ -1,12 +1,14 @@
 # -*- coding: utf-8 -*-
 """Port des `#[test]` de `harnais/src/carnet.rs` (7 tests)."""
 import datetime
+import io
 import json
 import os
 import shutil
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "py"))
 
@@ -144,7 +146,7 @@ class Essais(unittest.TestCase):
 
 class Debordement(unittest.TestCase):
     """Le compteur `m` d'un `i64` qui boucle au lieu de déborder (Rust 0.12.8, mode release :
-    `i64::MAX + 1` rend `i64::MIN`, vérifié par `carnet-essai`)."""
+    `i64::MAX + 1` rend `i64::MIN`, mesuré sur la version Rust)."""
 
     def test_le_compteur_boucle_au_plus_grand_i64(self):
         self.assertEqual(carnet._plus_un(2 ** 63 - 2), 2 ** 63 - 1, "juste avant la borne : pas de bouclage")
@@ -153,7 +155,7 @@ class Debordement(unittest.TestCase):
         self.assertEqual(carnet._plus_un(0), 1)
 
     def test_un_mouvement_au_plafond_est_ecrit_modulo_2_puissance_64(self):
-        """Par `bouge` puis `replancher`, comme le fait `carnet-essai` : `m` repart du plus petit i64."""
+        """Par `bouge` puis `replancher` : `m` repart du plus petit i64."""
         esp = tempfile.mkdtemp(prefix="carnet-deborde-")
         self.addCleanup(shutil.rmtree, esp, True)
         ecrire_etat(esp, {
@@ -206,6 +208,103 @@ class Bilan(unittest.TestCase):
             self.assertIsNone(carnet.bilan(None, "Projet QA"))
         finally:
             shutil.rmtree(esp, ignore_errors=True)
+
+
+class Corpus(unittest.TestCase):
+    """Le corpus de l'ancien contrôle à témoin figé (`diff-carnet`, retiré le
+    29/12/2026) : les formes relevées dans un vrai carnet, chaque seuil des deux côtés."""
+
+    def setUp(self):
+        self.esp = tempfile.mkdtemp(prefix="harnais-carnet-")
+        self.addCleanup(shutil.rmtree, self.esp, True)
+        self.maintenant = datetime.datetime.now()
+
+    def entree(self, auteur, heures, issue, niveau, *lignes):
+        q = self.maintenant - datetime.timedelta(hours=heures)
+        with open(os.path.join(self.esp, "%s-%s.md" % (q.strftime("%Y-%m"), slug(auteur))), "a",
+                  encoding="utf-8", newline="") as h:
+            h.write("## %s · %s · %s%s\n%s\n\n" % (q.strftime("%Y-%m-%d %H:%M"), auteur, issue,
+                                                " · " + niveau if niveau else "", "\n".join(lignes)))
+        return q
+
+    def lue(self, auteur):
+        return [e for e in entrees(self.esp) if e.auteur == auteur]
+
+    def test_les_trois_marqueurs_se_lisent_et_sortent_du_texte(self):
+        q = self.entree("Alpha QA", 1, "abouti", "mesuré", "Le titre", "la suite",
+                        "↗ Alpha PO : à toi.", "↻ machine :: git status :: ^0$", "↩ aaaaaaaaaaaa")
+        e, = self.lue("Alpha QA")
+        self.assertEqual((e.texte, e.issue, e.niveau), ("Le titre la suite", "abouti", "mesuré"))
+        self.assertEqual(e.pour, [("Alpha PO", "à toi.")])
+        self.assertEqual(e.rejeu, ("machine", "git status", "^0$"))
+        self.assertEqual(e.vus, ["aaaaaaaaaaaa"])
+        self.assertEqual(e.id, empreinte(q.strftime("%Y-%m-%d"), q.strftime("%H:%M"), "Alpha QA", "Le titre la suite"))
+
+    def test_un_niveau_absent_vaut_observe_et_un_niveau_ecrit_reste(self):
+        self.entree("A", 1, "abouti", "", "Sans niveau")
+        self.entree("B", 1, "abouti", "supposé", "Avec")
+        self.assertEqual([self.lue(a)[0].niveau for a in "AB"], ["observé", "supposé"])
+
+    def test_la_fenetre_du_resume_vaut_pour_les_echecs_et_le_reste_jamais_pour_ce_qui_me_vise(self):
+        self.entree("Alpha OPS", 47, "abouti", "mesuré", "reste dedans")
+        self.entree("Alpha OPS", 50, "abouti", "mesuré", "reste dehors")
+        self.entree("Alpha PO", 47, "échoué", "mesuré", "échec dedans")
+        self.entree("Alpha PO", 50, "échoué", "mesuré", "échec dehors")
+        self.entree("Alpha PO", 900, "abouti", "mesuré", "vieille demande", "↗ Alpha QA : la vieille demande")
+        lignes, servis = resume(self.esp, "Alpha QA", 48, 8)
+        self.assertEqual([l.rsplit(" — ", 1)[1] for l in lignes],
+                         ["la vieille demande", "échec dedans", "reste dedans"], "et dans cet ordre")
+        self.assertIn("ÉCHEC", lignes[1])
+        self.assertEqual(len(servis), 3)
+
+    def test_ce_qui_depasse_le_resume_est_compte(self):
+        for i in range(3):
+            self.entree("Alpha PO", i + 1, "abouti", "mesuré", "tâche %d" % i)
+        self.assertEqual(resume(self.esp, "CTO", 48, 2)[0][-1], "  … et 1 autre(s) dans `equipe/`")
+        self.assertEqual(len(resume(self.esp, "CTO", 48, 3)[0]), 3, "TÉMOIN : rien ne dépasse, rien n'est dit")
+
+    def test_une_confiance_deja_nee_n_est_pas_remise_a_neuf(self):
+        carnet.naissance(self.esp, "x", "supposé")
+        carnet.bouge(self.esp, ["x"], nature.ECHEC_DECLARE, True)
+        avant = confiances(self.esp)
+        carnet.naissance(self.esp, "x", "mesuré")
+        self.assertEqual(confiances(self.esp), avant)
+        carnet.naissance(self.esp, "y", "mesuré")
+        self.assertIn("y", confiances(self.esp), "TÉMOIN : une neuve, elle, naît")
+
+    def test_un_rejeu_restaure_effondre_ou_ne_conclut_rien(self):
+        depart = nature.depart("mesuré", nature.Maison.Carnet)
+        base = {"n": 50.0, "m": 3, "niveau": "mesuré", "vu": "2026-01-01"}
+        ecrire_etat(self.esp, {k: dict(base) for k in ("tient", "tombe", "muet")})
+        ecrire_etat(self.esp, dict(confiances(self.esp), bas=dict(base, n=carnet.PLANCHER),
+                                   sansniveau=dict(base, niveau=7)))
+        for ident, verdict in (("tient", "TIENT"), ("tombe", "TOMBÉ"), ("muet", "MUET"), ("bas", "TOMBÉ"),
+                               ("sansniveau", "TIENT")):
+            carnet.replancher(self.esp, ident, verdict)
+        c = confiances(self.esp)
+        self.assertEqual((c["tient"]["n"], c["tient"]["m"], c["tient"]["vu"]), (depart, 4, carnet.auj()))
+        self.assertEqual((c["tombe"]["n"], c["tombe"]["m"]), (arrondi1(50.0 * carnet.EFFONDRE), 4))
+        self.assertGreater(c["tombe"]["n"], carnet.PLANCHER, "TÉMOIN : loin du plancher")
+        self.assertEqual(c["muet"], base)
+        self.assertEqual(c["bas"]["n"], int(carnet.PLANCHER), "jamais sous le plancher")
+        self.assertEqual(c["sansniveau"]["n"], nature.depart("", nature.Maison.Carnet))
+
+    def test_la_confiance_reste_entre_ses_bornes(self):
+        milieu = (carnet.PLANCHER + carnet.PLAFOND) / 2
+        self.assertEqual([carnet.borne(x) for x in (carnet.PLANCHER - 1, milieu, carnet.PLAFOND + 1)],
+                         [int(carnet.PLANCHER), milieu, int(carnet.PLAFOND)])
+
+    def test_la_commande_rend_la_lecture_de_l_agent_nomme(self):
+        self.entree("Alpha PO", 1, "abouti", "mesuré", "Titre", "↗ Alpha QA : pour toi")
+        sortie = io.StringIO()
+        with redirect_stdout(sortie):
+            carnet.main([self.esp, "Alpha QA"])
+        v = json.loads(sortie.getvalue())
+        self.assertEqual(len(v["entrees"]), 1)
+        self.assertIn("POUR TOI", v["resume"][0])
+        with redirect_stdout(io.StringIO()), self.assertRaises(SystemExit) as c:
+            carnet.main([])
+        self.assertEqual(c.exception.code, 2)
 
 
 if __name__ == "__main__":

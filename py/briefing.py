@@ -1041,7 +1041,7 @@ def prefixe_affiche(ou, ancre, defaut):
 def reponses(r, ancre):
     """« N réponse(s) de l'humain à lire » : le dossier où une page dépose ses réponses.
 
-    Demandé par une équipe le 28/11/2026 : le guichet des questions lit, à chaque tour, les
+    Demandé par une équipe le 28/11/2026 : QA lit, à chaque tour, les
     réponses que l'humain a données depuis son tableau de bord. RÉGLAGE PAR AGENT, éteint
     par défaut : `HARNAIS_REPONSES` nomme le dossier, relatif au projet. Seuls comptent les
     `.json` posés directement dedans ; `traitees/` est l'archive. Zéro réponse : rien, pas
@@ -1185,7 +1185,7 @@ def compose(r, projet, session):
     att = attentes(texte_todo, avec_qui=True)
     if att:
         # UN AGENT QUI QUESTIONNE UN PAIR N'ATTEND PAS UN HUMAIN (14/10/2026). Dans
-        # une équipe, OPS, PO et NXT envoient leurs questions à QA, guichet unique : un
+        # une équipe, un agent peut en questionner un autre : un
         # `@QA` compté « décision humaine » mentait sur qui doit répondre.
         humains = tuple(d.strip().lower() for d in
                         os.environ.get("ATTENTE_DESTINATAIRES", "user").split(",") if d.strip()) or ("user",)
@@ -1569,6 +1569,11 @@ def _main(entree):
         except Exception as e:      # noqa — le briefing part quand même
             sys.stderr.write("harnais : savoir-faire non recopiés (%s)\n" % e)
     signaux = signaux_du_message(charge, evenement)
+    if evenement == "UserPromptSubmit":     # avant les retours : un dossier sans mémoire lit ses notes
+        import boite
+        notes = boite.releve_notes(memoire.depart_defaut())
+        if notes is not None:
+            signaux.append(notes)
     r, projet = racines(charge)
     # LA MÉMOIRE PARTAGÉE (09/10/2026) — seulement là où le projet l'a
     # demandée. À l'ouverture : récupérer AVANT de composer, sinon le briefing
@@ -1661,7 +1666,7 @@ def _main(entree):
             signaux.append(recap)
     if evenement == "UserPromptSubmit":
         import file_hud
-        attend = file_hud.ligne(charge.get("session_id"))
+        attend = file_hud.au_message(charge.get("session_id"))
         if attend is not None:
             signaux.append(attend)
     if evenement == "UserPromptSubmit":

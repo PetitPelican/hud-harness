@@ -358,7 +358,7 @@ _ENV_RESERVEES = {"HARNAIS_HOTE", "HARNAIS_TRADUIT", "HARNAIS_PYTHON"}
 def env_reglages(dossier, maison=None):
     """Variables `env` du harnais lues dans les réglages Claude (machine, projet, local).
     Antigravity ne lit pas `.claude/settings.json` : sans cela, `ATTENTE_DESTINATAIRES`,
-    `HARNAIS_PROFIL`, `HARNAIS_PROJETS`, `HARNAIS_TACHES`… restent muets. Seuls les
+    `HARNAIS_PROFIL`, `HARNAIS_PROJETS`… restent muets. Seuls les
     préfixes du harnais passent, jamais un secret ni une variable système."""
     if maison is None:
         maison = os.environ.get("HOME") or os.environ.get("USERPROFILE") or ""

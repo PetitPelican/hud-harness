@@ -4,9 +4,8 @@ effacer.
 
 Port de `harnais/src/curateur.rs` (Rust, 0.12.8).
 
-IL VIVAIT DANS LES OUTILS DU POSTE (`claude-memoire`), donc sur ce Mac
-seulement. Il entre dans le paquet le 11/09/2026, décidé par le commanditaire après
-un audit : sur le PC, la confiance que la fin de tour calcule pour chaque
+IL VIVAIT DANS LES OUTILS D'UN POSTE. Il entre dans le paquet le 11/09/2026, décidé par le commanditaire après
+un audit : ailleurs, la confiance que la fin de tour calcule pour chaque
 note n'avait AUCUN lecteur, et le briefing citait un outil absent. Le code
 est repris tel quel — relu contre le témoin figé de l'outil du poste
 (`controles/curateur.sh`) — et `claude-memoire` n'est plus qu'un relais.
@@ -140,11 +139,6 @@ def projet_courant():
     comme Claude Code range sa mémoire."""
     d = os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd()
     return socle.cle_memoire(socle.dossier_de_la_memoire(d))
-
-
-def prefixe_atelier():
-    """Le préfixe qu'on retire du nom affiché : `~/Agentic/`, slugifié."""
-    return "%s-" % socle.cle_memoire(os.path.join(maison(), "Agentic"))
 
 
 def seuils(e, niv, declaree):
@@ -485,7 +479,7 @@ def main(args):
         mode = "%sAPPLIQUÉ%s" % (G, Z)
     else:
         mode = "%srapport seul — rien n'est touché%s" % (D, Z)
-    print("\n  %sMémoire — %s%s   %s" % (B, du.replace(prefixe_atelier(), ""), Z, mode))
+    print("\n  %sMémoire — %s%s   %s" % (B, du, Z, mode))
     print("  %s" % ("─" * 62))
     print("  %d notes · mesure d'usage en place depuis %d j" % (len(notes), depuis_j))
     print("  natures : %d fait · %d croyance · %d expérience %s— %d déclarée(s) par la note%s"

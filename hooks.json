@@ -146,11 +146,6 @@
       },
       {
         "type": "command",
-        "command": "sh ./bin/harnais taches",
-        "timeout": 40
-      },
-      {
-        "type": "command",
         "command": "sh ./bin/harnais crochets-projet",
         "timeout": 60
       }

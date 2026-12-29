@@ -70,7 +70,7 @@ def _gabarit_roles():
 # LES RÔLES TYPES (14/10/2026). Décision : ce qui a été éprouvé doit pouvoir
 # se redéployer sur une autre équipe multi-agents. L'organisation
 # éprouvée — OPS seul en Production, PO au produit, QA au contrôle et
-# guichet unique des questions, NXT aux versions à venir — devient un gabarit :
+# coordination et contrôle, NXT aux versions à venir — devient un gabarit :
 # `--modeles ops,po,qa` aligné sur `--agents`. Rien d'un projet réel n'y est écrit.
 MODELES = ("ops", "po", "qa", "nxt")
 _TYPES = {}      # nom d'agent -> modèle, posé par main()
@@ -93,7 +93,7 @@ def _qui(modele, defaut):
 def _remplit(texte, nom_agent, projet):
     agents = ", ".join("%s (%s)" % (n, m.upper()) for n, m in _TYPES.items()) or "[LES_AGENTS]"
     for k, v in (("{AGENT}", nom_agent), ("{PROJET}", projet or "[PROJET]"), ("{AGENTS}", agents),
-                 ("{PROD}", _qui("ops", "l'agent OPS")), ("{GUICHET}", _qui("qa", "l'agent QA"))):
+                 ("{PROD}", _qui("ops", "l'agent OPS")), ("{QA}", _qui("qa", "l'agent QA"))):
         texte = texte.replace(k, v)
     return texte
 
@@ -580,7 +580,7 @@ def equipe_v3(x, noms, retirer, appliquer, naissance=False):
         existants.append(n)
     if _TYPES:
         if os.path.exists(j(x, "CLAUDE.md")):
-            reste.append("règles communes d'équipe (autonomie git, guichet {g}, Production à {o}) : le "
+            reste.append("règles communes d'équipe (autonomie git, coordination {g}, Production à {o}) : le "
                          "CLAUDE.md du projet existe, le CTO y reporte le gabarit "
                          "`skills/agentic-agents/templates/equipe-CLAUDE.md`".format(
                              g=_qui("qa", "QA"), o=_qui("ops", "OPS")))
@@ -790,7 +790,7 @@ def main(args):
            "Passe un projet mono en équipe (le PREMIER nommé hérite de l'état existant),\n"
            "ou ajoute des agents à un projet déjà en équipe. À blanc par défaut.\n"
            "--modeles : un rôle type par agent (OPS seul en Production, PO produit, QA contrôle\n"
-           "et guichet unique des questions, NXT versions à venir) ; sur une équipe neuve, le\n"
+           "et coordination, NXT versions à venir) ; sur une équipe neuve, le\n"
            "CLAUDE.md du projet reçoit aussi les règles communes s'il n'existe pas.")
         return 0
     liste = valeur(args, "--agents")
@@ -960,7 +960,7 @@ def main(args):
                      "collisions arrivent. Ce sont des FAITS : ça s'écrit à la demande du commanditaire (` # fact-ok` au commit)."
                      % disp.etiquette_faits())
     if _TYPES:
-        reste.append("RÈGLES COMMUNES D'ÉQUIPE (autonomie git, guichet %s, Production à %s) : le CTO "
+        reste.append("RÈGLES COMMUNES D'ÉQUIPE (autonomie git, coordination %s, Production à %s) : le CTO "
                      "reporte le gabarit `skills/agentic-agents/templates/equipe-CLAUDE.md` dans le "
                      "CLAUDE.md du projet" % (_qui("qa", "QA"), _qui("ops", "OPS")))
     reste.append("DÉCOUPER LE CLAUDE.md — la seule étape qui ne s'automatise pas. Le commun reste à la "
@@ -968,7 +968,7 @@ def main(args):
                  "resterait vraie pour un autre agent.")
     reste.append("ÉCRIRE LES PÉRIMÈTRES en dossiers dans chaque settings.json : les deny posés ne couvrent "
                  "que les dossiers d'agents. Le code, lui, n'est pas partagé au hasard — dire qui tient quoi.")
-    reste.append("RELANCER LES SESSIONS tmux DANS les dossiers d'agents, sous des noms slugifiés "
+    reste.append("RELANCER LES SESSIONS DANS les dossiers d'agents, sous des noms slugifiés "
                  "(%s). L'ancienne session à la racine n'a plus d'agent : le briefing l'avertira au lieu de se taire."
                  % ", ".join(slug(n).lower().strip("-") for n in tous))
 

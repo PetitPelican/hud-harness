@@ -476,8 +476,8 @@ class PeremptionALaLecture(Base):
         self.assertIsNone(self.lit(self.vieux), "une fois par session")
         self.assertIn("stack.md (40 j sans révision)", self.lit(self.vieux, "s2") or "",
                       "une autre session : redit")
-        self.assertIn("stack.md (40 j sans révision)", self.lit(self.vieux.replace("/", "\\"), "s3") or "",
-                      "le chemin natif de Windows, à barres inverses")
+        self.assertIn("stack.md (40 j sans révision)", self.lit(self.vieux.replace("/", os.sep), "s3") or "",
+                      "le chemin natif du système (Windows : barres inverses)")
 
     def test_un_fait_frais_ou_hors_des_faits_ne_dit_rien(self):
         self.assertIsNone(self.lit(self.frais), "2 j : rien à dire")
@@ -541,13 +541,13 @@ class LectureMesuree(Base):
         self.assertEqual(faits.lis_lectures(self.fact), {"depuis": None, "fiches": {}}, "TÉMOIN")
         self.lit(self.rules)
         self.lit(self.rules, "s2")
-        self.lit(self.stack.replace("/", "\\"))
+        self.lit(self.stack.replace("/", os.sep))
         v = faits.lis_lectures(self.fact)
         self.assertEqual(v["depuis"], jour_plus(0))
         self.assertEqual(v["fiches"]["rules.md"]["n"], 2)
         self.assertEqual(v["fiches"]["rules.md"]["agents"], {"Alpha": 2})
         self.assertEqual(v["fiches"]["rules.md"]["derniere"], jour_plus(0))
-        self.assertEqual(v["fiches"]["stack.md"]["n"], 1, "le chemin natif de Windows compte aussi")
+        self.assertEqual(v["fiches"]["stack.md"]["n"], 1, "le chemin natif du système compte aussi")
         self.assertEqual(faits.lectures_de(self.fact, self.a), 3)
         self.assertEqual(faits.lectures_de(self.fact, os.path.join(self.racine, "Beta")), 0)
         self.lit(self.rules, outil="Grep")
