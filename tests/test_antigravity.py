@@ -249,16 +249,6 @@ class Consignes(unittest.TestCase):
                              "HARNAIS_QUESTIONS": "libres"})
 
 
-class Forfait(unittest.TestCase):
-    def test_la_regle_du_forfait_se_tait_sous_antigravity(self):
-        import sous_agent
-        with mock.patch.dict(os.environ, {"HARNAIS_FORFAIT": "max"}):
-            os.environ.pop("HARNAIS_HOTE", None)
-            self.assertEqual(sous_agent.forfait(), "max", "témoin : sous Claude Code la règle parle")
-            with mock.patch.dict(os.environ, {"HARNAIS_HOTE": "antigravity"}):
-                self.assertIsNone(sous_agent.forfait())
-
-
 class Manifeste(unittest.TestCase):
     def test_les_fichiers_livres_sont_ceux_que_le_paquet_calcule(self):
         plugin, hooks = A.manifeste()
@@ -284,7 +274,6 @@ class Manifeste(unittest.TestCase):
         # Outils natifs câblés (boutons de question, workflows) ; sans équivalent : rien.
         self.assertIn(("PreToolUse", "ask_question", "questions"), vus)
         self.assertIn(("PreToolUse", "invoke_subagent|run_workflow", "sous-agent"), vus)
-        self.assertNotIn("refus-auto", [v[2] for v in vus])
 
     def test_la_version_suit_celle_du_paquet(self):
         with open(os.path.join(RACINE, ".claude-plugin", "plugin.json"), encoding="utf-8") as h:

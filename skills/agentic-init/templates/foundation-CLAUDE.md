@@ -89,9 +89,7 @@ Un projet a l'une de deux formes ; le paquet reconnaît laquelle.
 
 ## Travail
 
-- Sous-agents au modèle du forfait Claude : Pro `sonnet`, Max `opus` (le
-  briefing le dit, la garde des sous-agents le tient) ; haiku ou fable se
-  demandent à [UTILISATEUR]. On ne délègue que ce qui a besoin de fan-out, ou ce
+- Sous-agents : on ne délègue que ce qui a besoin de fan-out, ou ce
   qu'il demande nommément.
 - Jamais de `claude -p` dans le dossier d'un autre agent : c'est un agent
   complet, ses déclencheurs le remettent au travail sur son todo.

@@ -19,13 +19,11 @@
 #   6. la course : l'autre envoie entre notre récupération et notre envoi —
 #      jamais écrasé (son témoin est un sabotage : un envoi forcé y échoue) ;
 #   7. le dépôt de l'agent : du nouveau sur son distant se dit, jamais ne se tire.
-# TÉMOIN : la 0.12.7, sur le même banc, doit échouer 1, 2 et 3.
+# TÉMOIN : le même programme, réglage retiré, doit échouer 1, 2 et 3.
 set -u
 ICI="$(cd "$(dirname "$0")" && pwd)"; DEPOT="$(dirname "$ICI")"
 B="${1:-${HARNAIS_BIN:-$DEPOT/bin/harnais}}"
 S="$(mktemp -d)"; S="$(cd "$S" && pwd -P)"
-ANCIEN="$S/harnais-0.12.7"
-git -C "$DEPOT" show 7bf63c1:bin/harnais-darwin-arm64 > "$ANCIEN" 2>/dev/null && chmod 755 "$ANCIEN" || ANCIEN=""
 trap 'rm -rf "$S"' EXIT
 
 # poste <x> <nom de l'esprit> — un clone du distant comme cerveau, dans un
@@ -194,35 +192,15 @@ fin "$B" a ""; entre "$B" a ""
 git -C "$S/a/brain" log -1 --format=%s | grep -q "Mémoire" \
   && ok "   mais le cerveau autonome s'enregistre quand même" || ko "   le cerveau autonome ne s'enregistre pas"
 
-echo "— TÉMOIN : la 0.12.7, sur le même banc"
-# HORS DE macOS arm64 la 0.12.7 ne s'exécute pas (mesuré le 20/12/2026 sous
-# Windows : code 126). Un programme qui ne démarre pas échoue à tout scénario :
-# son échec ne prouverait plus que le scénario voit, il fallait le dire.
-ANCIEN_TOURNE=0
-if [ -n "$ANCIEN" ]; then "$ANCIEN" version > /dev/null 2>&1 < /dev/null; [ $? -lt 126 ] && ANCIEN_TOURNE=1; fi
-pm=0
-if [ -z "$ANCIEN" ]; then ko "témoin introuvable"
-elif [ "$ANCIEN_TOURNE" = 1 ]; then
-  s1 "$ANCIEN" && ko "1. la 0.12.7 passe aussi — le scénario est aveugle" || ok "1. la 0.12.7 n'y arrive pas : le scénario voit"
-  s2 "$ANCIEN" && ko "2. la 0.12.7 passe aussi — le scénario est aveugle" || ok "2. la 0.12.7 n'y arrive pas : le scénario voit"
-  s3 "$ANCIEN" && ko "3. la 0.12.7 passe aussi — le scénario est aveugle" || ok "3. la 0.12.7 n'y arrive pas : le scénario voit"
-  # La 0.12.7 n'envoie rien : la course n'a pas lieu, et ce que A a poussé
-  # lui-même reste. Le témoin de la course est donc le sabotage, pas elle.
-else
-  echo "  PAS MESURÉ ICI : témoins 1, 2 et 3 — la 0.12.7 (macOS arm64) ne s'exécute pas sur ce système"
-  pm=3; nb=$((nb+3))
-  # Ce qui s'éprouve partout : un programme qui ne synchronise pas — le même,
-  # réglage retiré, qui démarre et finit ses tours — doit échouer aux trois.
-  # Il ne remplace pas la 0.12.7 : il montre que le scénario voit l'absence de
-  # synchronisation, pas ce que faisait l'ancienne version.
-  SANS="$S/sans-reglage"
-  printf '#!/bin/sh\nexec env -u HARNAIS_SYNCHRO "%s" "$@"\n' "$B" > "$SANS"; chmod 755 "$SANS"
-  s1 "$SANS" && ko "1 bis. sans synchronisation, le scénario passe aussi — il est aveugle" || ok "1 bis. sans synchronisation, le scénario échoue : il voit"
-  s2 "$SANS" && ko "2 bis. sans synchronisation, le scénario passe aussi — il est aveugle" || ok "2 bis. sans synchronisation, le scénario échoue : il voit"
-  s3 "$SANS" && ko "3 bis. sans synchronisation, le scénario passe aussi — il est aveugle" || ok "3 bis. sans synchronisation, le scénario échoue : il voit"
-fi
+echo "— TÉMOIN : sans synchronisation, sur le même banc"
+# Le même programme, réglage retiré, démarre et finit ses tours sans rien
+# partager : il doit échouer aux trois premiers scénarios, sinon ils sont aveugles.
+SANS="$S/sans-reglage"
+printf '#!/bin/sh\nexec env -u HARNAIS_SYNCHRO "%s" "$@"\n' "$B" > "$SANS"; chmod 755 "$SANS"
+s1 "$SANS" && ko "1. sans synchronisation, le scénario passe aussi — il est aveugle" || ok "1. sans synchronisation, le scénario échoue : il voit"
+s2 "$SANS" && ko "2. sans synchronisation, le scénario passe aussi — il est aveugle" || ok "2. sans synchronisation, le scénario échoue : il voit"
+s3 "$SANS" && ko "3. sans synchronisation, le scénario passe aussi — il est aveugle" || ok "3. sans synchronisation, le scénario échoue : il voit"
 
 echo
-ici=""; [ "$pm" -gt 0 ] && ici=", dont $pm pas mesurée(s) ici"
-if [ "$ecarts" = 0 ]; then echo "ÉCARTS : AUCUN sur $nb garanties$ici"; else echo "$ecarts écart(s) sur $nb garanties$ici"; fi
+if [ "$ecarts" = 0 ]; then echo "ÉCARTS : AUCUN sur $nb garanties"; else echo "$ecarts écart(s) sur $nb garanties"; fi
 exit $([ "$ecarts" = 0 ] && echo 0 || echo 1)

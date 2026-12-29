@@ -1,9 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Essais de `py/nature.py` — port de `mod essais` de `harnais/src/nature.rs`.
-
-Un test Python par `#[test]` du Rust (6), mêmes cas, mêmes assertions.
-Lancer : python3 -m unittest discover -s tests -p "test_nature.py"
-"""
+"""Les essais de `py/nature.py` : la vitesse à laquelle chaque nature vieillit."""
 import os
 import sys
 import unittest

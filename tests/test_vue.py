@@ -1,8 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Les essais de `vue.rs` (module `essais`), un test Python par `#[test]` Rust.
-
-    python3 -m unittest discover -s tests -p "test_vue.py"
-"""
+"""Les essais de la vue d'équipe (`harnais equipe-vue`)."""
 import datetime
 import os
 import re
@@ -173,15 +170,10 @@ class Essais(unittest.TestCase):
     def test_toutes_les_formes_de_memoire_sont_vues(self):
         d = dossier("neuf", True)
         self.assertEqual(juge(d, Chemins([]))[0], "neuf")
-        ecris(d, ".memory/business.md", "x\n")
+        ecris(d, ".mind/state.md", "x\n")
         x, c = juge(d, Chemins([]))
         self.assertEqual(x, "ancien")
-        self.assertIn("business.md", c)
-        retire(d)
-
-        d = dossier("mind-seul", True)
-        ecris(d, ".mind/state.md", "x\n")
-        self.assertEqual(juge(d, Chemins([]))[0], "ancien")
+        self.assertIn("`.mind/`", c)
         retire(d)
 
         d = dossier("sans-git", False)
@@ -190,19 +182,18 @@ class Essais(unittest.TestCase):
         self.assertEqual(juge(d, Chemins([]))[0], "sans-git")
         retire(d)
 
-        d = dossier("v1", True)
-        for f in socle.FAITS_MONO:
-            ecris(d, ".fact/%s" % f, "x\n")
-        for f in MIND_ATTENDU:
-            ecris(d, ".mind/%s" % f, "x\n")
+        d = dossier("ancien", True)
+        ecris(d, ".fact/base.md", "x\n")
         ecris(d, ".claude/settings.json", DECLARE)
         trace(d, courante())
         ins = inscrit([d], courante())
-        self.assertEqual(juge(d, ins)[0], "v1")
+        x, c = juge(d, ins)
+        self.assertEqual(x, "ancien", "servi ou non, une mémoire que rien ne lit passe d'abord")
+        self.assertIn("harnais mise-a-niveau", c)
         os.makedirs(os.path.join(d, "brain"), exist_ok=True)
         x, c = juge(d, ins)
         self.assertEqual(x, "ambigu")
-        self.assertIn("harnais mise-a-niveau", c)
+        self.assertIn("`.fact/`", c)
         retire(d)
 
     def test_le_renvoi_vers_la_memoire_peut_vivre_a_l_etage_du_dessus(self):
@@ -358,23 +349,10 @@ class Essais(unittest.TestCase):
         os.remove(os.path.join(d, "brain/mind/state.md"))
         note(d, ins)
         retire(d)
-        d = dossier("tous-v1", True)
+        d = dossier("tous-anciens", True)
         note(d, ins)
-        ecris(d, ".mind/state.md", "x\n")
+        ecris(d, ".fact/base.md", "x\n")
         note(d, ins)
-        ecris(d, ".memory/business.md", "x\n")
-        note(d, ins)
-        for f in socle.FAITS_MONO:
-            ecris(d, ".fact/%s" % f, "x\n")
-        shutil.rmtree(os.path.join(d, ".memory"))
-        ecris(d, ".mind/todo.md", "x\n")
-        ecris(d, ".claude/settings.json", DECLARE)
-        trace(d, v)
-        note(d, inscrit([d], v))
-        ecris(d, ".claude/settings.json", "{}")
-        note(d, inscrit([d], v))
-        ecris(d, ".claude/settings.json", HOOKS)
-        note(d, inscrit([d], v))
         os.makedirs(os.path.join(d, "brain"), exist_ok=True)
         note(d, ins)
         retire(d)
@@ -384,7 +362,7 @@ class Essais(unittest.TestCase):
 
         # Chaque verdict que le tableau sait afficher a été produit ici : un
         # verdict ajouté sans essai fait échouer celui-ci.
-        tous = ["ok", "v1", "en-retard", "neuf", "ancien", "ambigu", "incomplet", "sans-agent",
+        tous = ["ok", "en-retard", "neuf", "ancien", "ambigu", "incomplet", "sans-agent",
                 "non-branche", "non-inscrit", "non-mesure", "jamais-servi", "sans-git", "surplus",
                 "sans-deny", "hooks-locaux", "inscription-vieille"]
         for t in tous:
@@ -396,21 +374,20 @@ class Essais(unittest.TestCase):
 
 
 class DatesDeMaj(unittest.TestCase):
-    """`maj:` se lit comme chrono : `%Y-%m-%d` puis `%Y%m%d`, jour sur DEUX chiffres au plus
-    (équivalents vérifiés contre le Rust 0.12.8 par `equipe-vue`)."""
+    """`maj:` se lit comme chrono : `%Y-%m-%d` puis `%Y%m%d`, jour sur DEUX chiffres au plus."""
 
     AUJOURDHUI = datetime.date(2026, 10, 12)
 
     def test_un_jour_a_trois_chiffres_rend_la_date_illisible(self):
         """« 2026-10-012 » : trois chiffres de jour, même nuls en tête, ne sont pas une date
-        (Rust : ILLISIBLE). Un jour lu sur trois chiffres rendrait « à jour » un en-tête faux."""
+        (ILLISIBLE). Un jour lu sur trois chiffres rendrait « à jour » un en-tête faux."""
         self.assertEqual(vue.fraicheur("2026-10-012", self.AUJOURDHUI), ("illisible", None))
         self.assertEqual(vue.fraicheur("2026-10-123", self.AUJOURDHUI), ("illisible", None))
         self.assertIsNone(vue._date("2026-10-012"))
         self.assertIsNone(vue._date("2026-01-001"))
 
     def test_les_formes_de_date_lisibles(self):
-        """Témoins : les formes valides restent lues (Rust : à jour 0 j, à jour 0 j, tiède 11 j)."""
+        """Témoins : les formes valides restent lues (à jour 0 j, à jour 0 j, tiède 11 j)."""
         self.assertEqual(vue.fraicheur("2026-10-12", self.AUJOURDHUI), ("frais", 0))
         self.assertEqual(vue.fraicheur("20261012", self.AUJOURDHUI), ("frais", 0))
         self.assertEqual(vue.fraicheur("2026-10-1", self.AUJOURDHUI), ("tiede", 11))

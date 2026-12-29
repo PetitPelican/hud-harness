@@ -3,7 +3,7 @@ name: agentic-clean
 description: >
   Fait le ménage d'un projet ou de tout un atelier : supprime les caches
   régénérables (node_modules, .next, .turbo, .venv, dist…) et SIGNALE, sans y
-  toucher, les résidus de migration mémoire et les fichiers de docs/ devenus
+  toucher, les faits égarés dans `docs/` et les fichiers de docs/ devenus
   trop gros. Dry-run par défaut.
   Trigger: /agentic-clean, « fais le ménage », « nettoie ce projet », « le
   disque est plein », « qu'est-ce qui prend de la place », « ma mémoire est
@@ -25,7 +25,7 @@ description: >
 | # | Famille | Ce qu'en fait le script |
 |---|---|---|
 | 1 | **Caches régénérables** | **supprimés** sous `--apply`, avec la commande qui les refait |
-| 2 | **Résidus de migration** | **listés**, jamais supprimés |
+| 2 | **Faits égarés dans `docs/`** | **listés**, jamais supprimés |
 | 3 | **Mémoire hypertrophiée** | **listée**, jamais touchée |
 
 La séparation n'est pas cosmétique. Un `node_modules` n'est pas une donnée : il
@@ -48,13 +48,7 @@ harnais menage --apply
 ```
 
 Le programme est celui du paquet, le même sur tout système — le
-briefing d'un projet en donne le chemin exact. Il remplace depuis le 11/09/2026
-le script Python d'avant, qui échouait en silence sur un Windows sans
-interpréteur ; il rend à l'octet ce que rendait ce script. Jusqu'au
-26/11/2026, un projet en `brain/` voyait ses familles 2 et 3 cherchées dans
-`.memory/` au lieu de `docs/`, et un `docs/` plein passait pour propre. C'est
-corrigé : `docs/` est lu dès qu'il y a un `brain/fact/` ou un `.fact/`.
-
+briefing d'un projet en donne le chemin exact. 
 **Toujours lire le dry-run avant `--apply`.** Il nomme chaque dossier, son
 poids, et la commande qui le reconstruit : si l'une des trois manque, ne pas
 appliquer.
@@ -72,22 +66,11 @@ appliquer.
 
 ## Lire la famille 2
 
-Deux messages distincts, parce que les deux cas ne se traitent pas pareil :
+**« MONTE dans … »** — `state.md`, `rules.md`, `architecture.md` traînent dans
+`docs/`. Ce sont des **faits actuels** : ils ont déjà une place, dans
+`brain/fact/` ou `brain/mind/`, et il suffit de les y mettre.
 
-- **« MONTE dans .mind/ »** — `state.md`, `rules.md`, `architecture.md` traînent
-  dans `docs/`. Ce sont des **faits actuels** : ils ont déjà une place, dans
-  `brain/fact/` ou `brain/mind/` — il suffit de les y mettre.
-- **« taxonomie d'avant le 02/09/2026 »** — `charter.md`, `business.md`,
-  `clients.md`, `overview.md`. Ceux-là n'ont plus de place à eux : leur contenu
-  se **répartit** entre `brain/fact/`, `brain/mind/` et `docs/`, phrase par
-  phrase. C'est un tri, pas un déplacement.
-
-Ces deux listes sont **reprises telles quelles** de la vue d'équipe et de
-l'ancienne synchronisation. Ne pas en écrire une troisième : trois listes de
-noms de fichiers finissent par diverger, et c'est le projet qui paie
-l'incohérence.
-
-Tout ce qui n'est dans ni l'une ni l'autre — `finances.md`, `concurrence.md`,
+Tout le reste — `finances.md`, `concurrence.md`,
 `data-model.md` — est de la **matière de domaine**, à sa place dans `docs/`.
 Le script se garde de la signaler.
 

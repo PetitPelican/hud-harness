@@ -4,9 +4,7 @@
 Décision du commanditaire du 28/10/2026 : une question ne lui parvient que si
 elle dit pourquoi elle lui revient, par un motif pris dans une liste fermée —
 irréversible, production, argent, données, hors du poste, cap, périmètre. Sans
-motif, l'agent décide seul. Le garde B8-motif de la fin de tour ne lisait que les
-lignes du todo ; depuis que les questions se posent aux boutons (05/11), presque
-toutes y échappaient. Mesuré sur une semaine (16-23/11, 17 agents) : 273
+motif, l'agent décide seul. C'est la seule garde du motif. Mesuré sur une semaine (16-23/11, 17 agents) : 273
 questions aux boutons, une vingtaine avec un motif.
 
 CE QUI EST REFUSÉ : un appel dont une question ne porte pas `Motif → <mot de la

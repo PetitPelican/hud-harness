@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Port des `#[test]` de `harnais/src/atelier.rs` (2 tests Rust, 2 tests ici)."""
+"""Les essais de `harnais atelier-monte`."""
 import contextlib
 import io
 import os
@@ -85,7 +85,7 @@ class Essais(unittest.TestCase):
 class Passe(unittest.TestCase):
     def test_la_passe_main_est_encadree_de_deux_barres_de_72_signes(self):
         """Le message de fin (« L'ATELIER EST EN PLACE… ») s'ouvre et se ferme sur une barre de 72
-        signes — texte identique à celui du Rust 0.12.8 (comparé en entier, aux chemins près)."""
+        signes."""
         base = tempfile.mkdtemp(prefix="atelier-passe-")
         self.addCleanup(shutil.rmtree, base, True)
         d = os.path.join(os.path.realpath(base), "atelier")

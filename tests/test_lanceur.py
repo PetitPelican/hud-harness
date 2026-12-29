@@ -10,6 +10,7 @@ pose, sans sous-processus, et ne revient au relais que faute de mieux.
 
 Les interpréteurs sont ici de faux programmes qui disent leur nom : on vérifie
 LEQUEL le lanceur lance, pas ce que Python fait ensuite."""
+import json
 import os
 import shutil
 import stat
@@ -107,6 +108,28 @@ class RelaisDeWindows(unittest.TestCase):
         os.makedirs(os.path.join(self.local, "Python", "pythoncore-3.13-64"))
         sorti, _ = self.lance(LOCALAPPDATA=self.local)
         self.assertTrue(sorti.startswith("REEL-3.12 "), sorti)
+
+
+class Delais(unittest.TestCase):
+    """Une garde coupée par son délai laisse PASSER l'action. Relevé du 29/12/2026 sur un
+    poste chargé : démarrer un simple programme y prenait jusqu'à 5 s, et la garde du
+    coffre, limitée à 10 s, a été coupée 13 fois. Un délai long ne coûte rien à une garde
+    qui répond en 0,1 s."""
+
+    def test_une_garde_d_avant_une_action_a_une_minute(self):
+        for nom in (os.path.join("hooks", "hooks.json"), "hooks.json"):
+            with open(os.path.join(RACINE, nom), encoding="utf-8") as f:
+                avant = json.load(f)
+            crochets = [h for bloc in _cherche(avant, "PreToolUse") for g in bloc for h in g.get("hooks", [g])]
+            self.assertGreaterEqual(len(crochets), 8, nom)
+            for h in crochets:
+                self.assertGreaterEqual(h.get("timeout", 0), 60, (nom, h["command"][-60:]))
+
+
+def _cherche(v, cle):
+    if isinstance(v, dict):
+        return ([v[cle]] if cle in v else []) + [x for k, w in v.items() if k != cle for x in _cherche(w, cle)]
+    return []
 
 
 if __name__ == "__main__":

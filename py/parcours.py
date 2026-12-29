@@ -122,8 +122,7 @@ def range_todo(texte):
 def _todo_par_defaut():
     import briefing
     import memoire
-    r, projet = briefing.racines({})
-    a = r if r is not None else projet
+    a, _ = briefing.racines({})
     if a is None:
         return None
     return os.path.join(briefing.mind_de(a, memoire.resous(a)), "todo.md")
@@ -378,8 +377,7 @@ def observe(r, texte_todo, journaux=None):
 
 def _agent():
     import briefing
-    r, projet = briefing.racines({})
-    return r if r is not None else projet
+    return briefing.racines({})[0]
 
 
 def controle(args):

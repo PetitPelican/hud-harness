@@ -1,8 +1,6 @@
 # -*- coding: utf-8 -*-
 """OÙ LE HARNAIS ÉCRIT, ET OÙ IL LIT — le seul endroit qui connaît les chemins.
 
-Port de `harnais/src/socle.rs` (Rust, 0.12.8). Mêmes noms de fonctions.
-
 Deux variables décident de tout, et elles viennent du plugin :
 
 - `CLAUDE_PLUGIN_DATA` : un dossier qui SURVIT AUX MISES À JOUR. C'est là que
@@ -37,7 +35,6 @@ FAITS_COMMUNS = ["workflow.md"]
 # qui fait foi), les règles, la façon de procéder — puis des fiches LIBRES au nom
 # du métier (juridique : la société). `stack.md` joue le rôle des sources chez qui
 # l'a déjà (le CTO garde ses fiches de développeur).
-SOCLE_EXPERT = ["base.md", "sources.md", "rules.md", "workflow.md"]
 
 # CE QUI NAÎT AVEC LE PROJET (lot 3.1, plan approuvé le 20/12/2026) : la base
 # seule. Les autres noms restent permis ; une fiche naît avec son premier fait.
@@ -139,7 +136,7 @@ def chemin_affiche(depuis, cible):
     recomposé à la main au lieu d'être dérivé est le défaut mesuré trois fois
     par l'audit du 10/09/2026.
 
-    Comme `Path::strip_prefix` en Rust : le préfixe se compare par COMPOSANTS
+    Le préfixe se compare par COMPOSANTS
     (`/d/Projet` n'est pas un préfixe de `/d/Projet PO/x`).
     """
     depuis = str(depuis).replace("\\", "/").rstrip("/")

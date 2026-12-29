@@ -1,19 +1,14 @@
-"""LES TÉMOINS FIGÉS — ce que Python rendait, le jour où il existait encore.
+"""LES TÉMOINS FIGÉS — ce que le programme rendait le jour où on l'a relu.
 
-Un contrôle différentiel compare deux programmes vivants. Le jour où l'un des
-deux disparaît, il ne compare plus rien — et **on ne peut plus jamais le
-régénérer** : l'interpréteur parti, la sortie de référence n'existe nulle part.
-
-Ce module fige cette sortie AVANT la disparition, sous forme de données, et
-retourne le contrôle : il ne demande plus à Python ce qu'il rendrait, il lit ce
-qu'il a rendu.
+Un contrôle rejoue un corpus fabriqué et compare ce que rend le programme à ce
+qu'il rendait au dernier gel. Un écart est une régression, ou un changement
+voulu : dans ce cas on refait le témoin (`<contrôle> <dossier> --gel`) et on
+RELIT son `git diff` avant de le commiter.
 
 **Trois exigences, et aucune n'est décorative.**
 
-1. **La provenance.** Un témoin dit le commit du dépôt ET l'empreinte de chaque
-   fichier Python qui l'a produit. Les hooks vivent dans `~/.claude/hooks/`,
-   qui n'est versionné nulle part : sans leur empreinte, le témoin ne dirait
-   pas de quel code il vient.
+1. **La provenance.** Un témoin dit le commit du dépôt ET l'empreinte des
+   sources qui l'ont produit.
 
 2. **Le contre-exemple.** Deux programmes qui ne font rien se comparent égaux —
    c'est la maladie de cet atelier. Chaque témoin nomme donc DEUX cas dont les
@@ -38,44 +33,20 @@ DEPOT = ICI.parent
 
 
 def exige_que_ca_demarre(argv):
-    """REFUSER TOUT DE SUITE SI LE PROGRAMME COMPARÉ NE DÉMARRE PAS.
+    """REFUSER TOUT DE SUITE SI LE PROGRAMME COMPARÉ NE DÉMARRE PAS (23/09/2026).
 
-    POURQUOI, mesuré le 23/09/2026. Un différentiel lancé DIRECTEMENT — hors du
-    point d'entrée, qui repose le repli Python — appelait un fichier absent.
-    `python3 <fichier absent>` rend le code 2, et l'un des différentiels compte
-    un code 2 comme un BLOCAGE : cinquante « fichier introuvable » s'y lisaient
-    comme cinquante refus réussis. L'échec du lanceur avait exactement la forme
-    de son succès.
-
-    Par le point d'entrée le défaut ne se voyait PAS — la restauration a lieu,
-    et sept témoins sur neuf se figeaient. C'est donc une trappe qui n'attend
-    que deux choses : qu'on lance un différentiel à la main, ou que la
-    restauration échoue en silence.
-
-    Un contrôle ne doit jamais juger une référence dont il ignore si elle a
-    seulement démarré. Deux formes, deux vérifications :
-    · `["python3", chemin]` — le fichier doit exister ;
-    · un programme — il doit répondre à `version`.
+    Un lanceur mort rend le code 2, et la fin de tour rend 2 pour BLOQUER :
+    cinquante « fichier introuvable » se lisaient comme cinquante refus réussis.
     """
-    import subprocess, pathlib
-    if not argv:
-        raise SystemExit("CONTRÔLE IMPOSSIBLE : aucun programme à comparer.")
-    if argv[0].endswith("python3") and len(argv) > 1:
-        p = pathlib.Path(argv[1])
-        if not p.is_file():
-            raise SystemExit(
-                "CONTRÔLE IMPOSSIBLE : la référence à comparer n'existe pas "
-                "(%s). Rien n'a été jugé, et surtout rien n'a été figé — un "
-                "fichier absent rend un code de sortie qu'on confondrait avec "
-                "un verdict. Par le point d'entrée `geler-les-temoins.py` elle "
-                "est reposée depuis l'historique ; lancé à la main, il faut la "
-                "poser soi-même." % p)
-        return
-    r = subprocess.run([argv[0], "version"], capture_output=True, text=True)
-    if r.returncode != 0 or not r.stdout.strip():
+    try:
+        r = subprocess.run([argv[0], "version"], capture_output=True, text=True)
+        muet = r.returncode != 0 or not r.stdout.strip()
+    except OSError:
+        muet = True
+    if muet:
         raise SystemExit(
-            "CONTRÔLE IMPOSSIBLE : le programme de référence ne répond pas à "
-            "`version` (%s). Rien n'a été jugé ni figé." % argv[0])
+            "CONTRÔLE IMPOSSIBLE : le programme ne répond pas à `version` (%s). "
+            "Rien n'a été jugé ni figé." % argv[0])
 
 
 def gel_demande():
@@ -130,10 +101,10 @@ def _commit():
 
 
 def _chemin_public(chemin):
-    """Le chemin d'une source, sans le nom du poste : relatif au home (`~/…`)
-    ou, à défaut, au dépôt. La provenance dit QUEL fichier, pas OÙ il vit."""
+    """Le chemin d'une source, sans le nom du poste : relatif au dépôt
+    ou, à défaut, au home (`~/…`). La provenance dit QUEL fichier, pas OÙ il vit."""
     p = pathlib.Path(chemin).resolve()
-    for base, pre in ((pathlib.Path.home(), "~/"), (DEPOT, "")):
+    for base, pre in ((DEPOT, ""), (pathlib.Path.home(), "~/")):
         try:
             return pre + p.relative_to(base.resolve()).as_posix()
         except ValueError:
@@ -217,17 +188,11 @@ def _texte(v, masque):
     return v
 
 
-def fige(nom, cas, contre, sources, masque=None, origine="python"):
+def fige(nom, cas, contre, sources, masque=None):
     """ÉCRIT LE TÉMOIN. `cas` est une liste ordonnée de (nom, entrée, sortie).
 
     `contre` nomme deux cas dont les sorties doivent différer. `sources` liste
     les fichiers qui ont produit ces sorties.
-
-    `origine` vaut `python` pour un vrai témoin de transition. Il vaut `rust`
-    dans un seul cas, et il faut le dire : quand Python était FAUX sur ce point
-    et ne sera pas corrigé — le repli est condamné. On fige alors la sortie
-    corrigée du jour où elle a été écrite, pour qu'une régression future se
-    voie. Ce n'est pas la même preuve, et ça ne doit pas se lire comme telle.
     """
     a, b = contre
     noms = [n for n, _, _ in cas]
@@ -251,13 +216,13 @@ def fige(nom, cas, contre, sources, masque=None, origine="python"):
         # protéger. Une provenance fausse est pire qu'une provenance absente.
         "gele_le": datetime.date.today().isoformat(),
         "commit_depot": _commit(),
-        "origine": origine,
         "sources": {_chemin_public(s): _empreinte(s) for s in sources},
         "contre_exemple": [a, b],
         "cas": [{"nom": n, "entree": e, "sortie": sorties[n]} for n, e, _ in cas],
     }
     f = DOSSIER / (nom + ".json")
-    f.write_text(json.dumps(doc, ensure_ascii=False, indent=1) + "\n")
+    f.write_text(json.dumps(doc, ensure_ascii=False, indent=1) + "\n",
+                 encoding="utf-8", newline="\n")
     return f
 
 
@@ -266,7 +231,7 @@ def charge(nom):
     if not f.exists():
         raise SystemExit("TÉMOIN ABSENT — %s. Le figer d'abord : %s --gel"
                          % (f, pathlib.Path(sys.argv[0]).name))
-    return json.loads(f.read_text())
+    return json.loads(f.read_text(encoding="utf-8"))
 
 
 def _ou_ca_diverge(a, b, fenetre=140):
@@ -285,56 +250,6 @@ def _ou_ca_diverge(a, b, fenetre=140):
     d, f = max(0, k - fenetre // 2), k + fenetre
     return ("  écart au caractère %d (témoin %d o., rendu %d o.)\n"
             "  témoin …%s…\n  rendu  …%s…" % (k, len(a), len(b), a[d:f], b[d:f]))
-
-
-# ── DIVERGENCE VOULUE DU LOT 3.1 (plan approuvé le 20/12/2026) ───────────────
-# « Une fiche naît avec son premier fait » : le briefing ne liste plus une fiche
-# des faits, la base exceptée, absente ou jamais remplie. Les témoins figés les
-# listaient (ABSENT, ou leurs lignes de gabarit). Côté TÉMOIN seulement, on
-# retire la ligne d'une fiche du socle (et ses titres) qui dit ABSENT, ou dont
-# le corpus écrit le seul gabarit — liste fermée, tenue par chaque contrôle et
-# vérifiée par lui. `compte[0]` mesure que l'exception mord.
-FICHES_DU_SOCLE = ("stack.md", "rules.md", "architecture.md", "workflow.md", "roles.md", "sources.md")
-
-
-# LOT 3.5 : la ligne « état » ne dit plus la fraîcheur en alarme. Côté TÉMOIN,
-# « à jour (0 j) », « TIÈDE (12 j) », « PÉRIMÉ (40 j) » deviennent « maj il y a N
-# j » — l'âge se compare toujours au jour près. Elle doit mordre (compteur).
-_FRAICHEUR = None
-
-
-def sans_fraicheur(t, compte):
-    import re
-    global _FRAICHEUR
-    if not isinstance(t, str):
-        return t
-    if _FRAICHEUR is None:
-        _FRAICHEUR = re.compile(r"^(état   : )(?:à jour|TIÈDE|PÉRIMÉ) \((\d+) j\)", re.M)
-    t, n = _FRAICHEUR.subn(lambda m: "%smaj il y a %s j" % (m.group(1), m.group(2)), t)
-    compte[0] += n
-    return t
-
-
-def sans_fiches_vides(t, gabarit, compte):
-    import re
-    if not isinstance(t, str):
-        return t
-    ligne = re.compile(r"^ {2,}(?:\S*/)?([\w.-]+\.md) +(.*)$")
-    titres = re.compile(r"^ {6}\S")
-    out, saute = [], False
-    for l in t.split("\n"):
-        if saute:
-            saute = False
-            if titres.match(l):
-                continue
-        m = ligne.match(l)
-        if m and m.group(1) in FICHES_DU_SOCLE and (m.group(2).startswith("ABSENT")
-                                                     or m.group(1) in gabarit):
-            compte[0] += 1
-            saute = True
-            continue
-        out.append(l)
-    return "\n".join(out)
 
 
 def compare(nom, produit, masque=None, normalise=None):
@@ -377,8 +292,7 @@ def compare(nom, produit, masque=None, normalise=None):
                       "sorties DIFFÉRENTES et rendent la même. Le programme a "
                       "cessé de distinguer ces deux cas." % (a, b))
 
-    ligne = ("témoin %s · %d cas figés au commit %s (origine %s) · "
+    ligne = ("témoin %s · %d cas figés au commit %s · "
              "contre-exemple %s ≠ %s"
-             % (nom, len(attendu), t["commit_depot"][:8],
-                t.get("origine", "python"), a, b))
+             % (nom, len(attendu), t["commit_depot"][:8], a, b))
     return ecarts, ligne

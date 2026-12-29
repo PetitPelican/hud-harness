@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""REJOUE TOUS LES CONTRÔLES DIFFÉRENTIELS DU PORTAGE.
+"""REJOUE TOUS LES CONTRÔLES DU BANC.
 
     python3 controles/tous-les-controles.py <un dossier de travail>
     python3 controles/tous-les-controles.py <dossier> cible.sh renvois.sh
@@ -7,17 +7,16 @@
 La seconde forme ne joue que les contrôles nommés, et n'écrit PAS de verdict : un
 verdict porte sur tout le banc, ou il ne vaut rien.
 
-Chacun lance la version Python d'un hook et la version Rust sur les MÊMES
-entrées, puis compare ce qui sort : code de sortie, message au caractère près,
-appels vers le téléphone, et tous les fichiers d'état à l'octet.
+Chacun lance le programme sur des entrées fabriquées et compare ce qui sort — code,
+message au caractère près, fichiers d'état à l'octet — à un témoin figé.
 
 CHAQUE CONTRÔLE PORTE SON TÉMOIN. Deux programmes qui ne font rien se comparent
-égaux : on exige donc que la version Python ait vraiment écrit, vraiment bloqué,
+égaux : on exige donc que le programme ait vraiment écrit, vraiment bloqué,
 vraiment servi — sinon le contrôle se déclare raté, même sans écart.
 
 POURQUOI ILS SE REJOUENT TOUS ENSEMBLE. Un réglage partagé — l'ordre des clés
-JSON, demandé pour le carnet — a changé la façon dont un hook DÉJÀ porté et
-DÉJÀ éprouvé écrivait son fichier. Une preuve n'est pas acquise : elle vaut pour
+JSON, demandé pour le carnet — a changé la façon dont un hook DÉJÀ éprouvé
+écrivait son fichier. Une preuve n'est pas acquise : elle vaut pour
 l'état du code au moment où elle a été faite.
 
 Ils ont besoin de Python 3.9 ou plus et du lanceur `bin/harnais`, et
@@ -62,21 +61,14 @@ if os.name == "nt" and pathlib.Path(os.environ["HARNAIS_BIN"]) == R / "bin" / "h
     # Les contrôles lisent des sorties en UTF-8 ; la page de code de la console
     # n'est pas un choix du paquet.
     os.environ.setdefault("PYTHONUTF8", "1")
-T = [("résolveur mémoire",     "diff-memoire.py"),
-     ("briefing",              "diff-briefing.py"),
+T = [("briefing",              "diff-briefing.py"),
      ("briefing · mémoire",    "diff-briefing-mem.py"),
      ("fin de tour",           "diff-attente.py"),
      ("fin de tour · mémoire", "diff-attente-memoire.py"),
-     # Celui-ci n'est PAS différentiel : le relecteur n'existe que côté Rust.
-     # C'est un contrôle de comportement, et chaque assertion porte son
+     # Un contrôle de comportement : chaque assertion porte son
      # contraire — un dispositif qui ne part jamais passerait sinon pour un
      # dispositif qui n'a rien trouvé.
-     ("relecteur (Rust seul)",  "relecteur.py"),
-     # Pas différentiel non plus : la conversion en équipe n'a jamais existé en
-     # deux versions. Ce qu'il vérifie n'est pas la forme produite mais que le
-     # harnais PARLE depuis un dossier d'agent — le reste peut être juste et le
-     # dispositif rester muet, ce qui est exactement arrivé au carnet d'équipe.
-     ("conversion en équipe",   "conversion-triptyque.py"),
+     ("relecteur",             "relecteur.py"),
      # Ni différentiel ni sur un bac à sable : celui-ci juge l'ATELIER RÉEL —
      # par quel canal chaque agent reçoit ses hooks, et si le code qu'il appelle
      # est celui du jour. Il est ici parce que personne ne surveillait ça : au
@@ -85,14 +77,9 @@ T = [("résolveur mémoire",     "diff-memoire.py"),
      # n'examine AUCUN agent — un contrôle qui ne trouve rien n'est pas un
      # contrôle qui passe.
      ("canal de déploiement",   "canal-deploiement.py"),
-     # Le treizieme, et lui non plus n'est pas différentiel : il juge la FORME
-     # des projets réels. Il ne refuse pas qu'un projet soit encore en v1 — une
-     # flotte mixte est l'état normal d'une migration progressive. Il refuse le
-     # seul état qu'aucun projet ne doit atteindre : être À CHEVAL sur les deux
-     # arbres, ce qu'une migration interrompue laisse derrière elle et que rien
-     # ne signale — le briefing se tait, la serrure perd son préfixe, et tout a
-     # l'air normal. Son témoin est un arbre à cheval fabriqué exprès : s'il ne
-     # le voit pas, il se déclare aveugle au lieu de rendre « rien trouvé ».
+     # La FORME des projets réels : aucun ne doit être À CHEVAL sur `brain/` et
+     # l'ancienne organisation — le harnais n'y sert alors aucune mémoire. Son
+     # témoin est un arbre à cheval fabriqué exprès.
      ("formes réelles",         "formes-reelles.py"),
      # Le ménage, porté du Python le 11/09/2026 : relu contre le témoin figé
      # du script retiré. Écrit en shell, parce qu'il n'appelle que le binaire.
@@ -116,11 +103,9 @@ T = [("résolveur mémoire",     "diff-memoire.py"),
      # coffre local — chaque refus doit cacher une fuite réelle, chaque passage
      # n'en laisser aucune. Sans Doppler, il se déclare aveugle.
      ("garde du coffre",         "coffre-factice.py")]
-# LE PROGRAMME LIVRÉ CORRESPOND-IL À SON SOURCE ? Question née avec Rust (un
-# binaire périmé ne se voit jamais). Depuis le retour en Python (12/10/2026) le
-# programme EST son source : on vérifie que le lanceur répond et annonce la
-# version du paquet (`binaire_a_jour`, plus bas). Plus de programme Windows à
-# part, donc plus d'identité déposée par la chaîne.
+# LE PROGRAMME LIVRÉ CORRESPOND-IL À SON SOURCE ? Le programme EST
+# son source : on vérifie que le lanceur répond et annonce la version du paquet
+# (`binaire_a_jour`, plus bas).
 
 
 
@@ -171,7 +156,7 @@ def temoin_detection_source():
                                   + list(a), cwd=str(d), capture_output=True, text=True)
         git("init", "-q", "-b", "essai")
         (d / "src").mkdir()
-        (d / "src" / "m.rs").write_text('const N: &str = "base.md";\n')
+        (d / "src" / "m.py").write_text('N = "base.md"\n')
         git("add", "-A")
         git("commit", "-q", "-m", "socle")
         etat = git("rev-parse", "HEAD").stdout.strip()
@@ -179,7 +164,7 @@ def temoin_detection_source():
             return "témoin muet : le dépôt jetable n'a pas été enregistré"
 
         passe = source_a_bouge(d, etat, ["src"])
-        (d / "src" / "m.rs").write_text('const N: &str = "bose.md";\n')  # PAS commité
+        (d / "src" / "m.py").write_text('N = "bose.md"\n')  # PAS commité
         refuse = source_a_bouge(d, etat, ["src"])
         # Et l'état qu'on n'a pas : `git` ne peut pas comparer, il ne doit ni
         # rassurer ni accuser. C'est la troisième issue, celle qu'on oublie.

@@ -167,6 +167,10 @@ def fiches_de(dossier):
     `CLAUDE.local.md`, dans l'ordre, sans doublon (« Ton métier : `…/po.md` et
     `bi.md` »). Le local : trois agents y citent leur fiche, les imports `@` du
     `CLAUDE.md` ne s'y chargeant pas (lot 2.6, 21/12/2026)."""
+    import profil
+    source, etat = profil.pose(dossier)          # la fiche posée par `harnais profil` fait foi
+    if source is not None:
+        return [source if etat != "sans_source" else os.path.join(dossier, profil.COPIE)]
     morceaux = []
     for nom in ("CLAUDE.md", "CLAUDE.local.md"):
         try:

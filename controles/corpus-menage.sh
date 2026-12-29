@@ -3,8 +3,7 @@
 #
 #     bash corpus-menage.sh <dossier>
 #
-# Écrit en shell, pas en Python : il sert à figer ce que rendait le script
-# Python AVANT qu'il parte, puis à juger le Rust qui le remplace. Tailles
+# Tailles
 # fixes (octets de zéros) : le rapport en Mo doit être le même à chaque
 # montage, sinon le témoin clignote.
 #
@@ -16,11 +15,9 @@
 #   suivi       node_modules SUIVI par git             → pas supprimé, .gitignore
 #   horsgit     build/ hors dépôt                      → nom ambigu, pas supprimé
 #   horsgit     .venv hors dépôt                       → supprimable (nom sans ambiguïté)
-#   memoire     .fact/ + docs/ : state.md, charter.md, finances.md, rapport.pdf,
+#   memoire     brain/fact + docs/ : state.md, charter.md, finances.md, rapport.pdf,
 #               archive/ (overview.md + note), journal.md de 600 lignes datées,
 #               notes.md.bak                           → familles 2 et 3
-#   ancien      .memory/ sans .fact/ : rules.md        → la mémoire d'avant
-#   cerveau     brain/fact + docs/state.md             → forme actuelle
 #   propre      rien à signaler                        → absent du rapport
 #   .cache      dossier caché à la racine             → jamais visité en --racine
 set -e
@@ -54,7 +51,7 @@ H="$R/horsgit"
 zero "$H/build/out.o" 1048576
 zero "$H/.venv/lib/site.py" 2097152
 
-M="$R/memoire"; mkdir -p "$M/.fact" "$M/docs/archive"; depot "$M"
+M="$R/memoire"; mkdir -p "$M/brain/fact" "$M/docs/archive"; depot "$M"
 printf '# état\n' > "$M/docs/state.md"; printf '# charte\n' > "$M/docs/charter.md"
 printf '# finances\n' > "$M/docs/finances.md"; zero "$M/docs/rapport.pdf" 2048
 printf '# vue\n' > "$M/docs/archive/overview.md"; printf 'note\n' > "$M/docs/archive/note.txt"
@@ -65,10 +62,6 @@ printf '# vue\n' > "$M/docs/archive/overview.md"; printf 'note\n' > "$M/docs/arc
   done; } > "$M/docs/journal.md"
 printf 'vieux\n' > "$M/docs/notes.md.bak"
 commit "$M"
-
-A="$R/ancien"; mkdir -p "$A/.memory"; printf '# règles\n' > "$A/.memory/rules.md"
-
-C="$R/cerveau"; mkdir -p "$C/brain/fact" "$C/docs"; printf '# état\n' > "$C/docs/state.md"
 
 mkdir -p "$R/propre/src"; printf 'rien\n' > "$R/propre/src/main.txt"
 zero "$R/.cache/node_modules/z.bin" 1048576

@@ -1,394 +1,114 @@
-# harnais — le paquet de l'atelier agentique
+# harnais — le socle d'un atelier d'agents
 
-Ce qui faisait tourner l'atelier vivait dans `~/.claude/hooks` et `~/.local/bin`,
-**versionné nulle part**, recopié à la main d'un projet à l'autre. Les copies
-dérivaient en silence : une correction faite ici n'atteignait jamais les autres.
+Un agent de code oublie d'une session à l'autre, affirme sans vérifier, et garde ses
+questions pour lui. Lui demander d'y penser ne suffit pas. Le harnais est un paquet
+pour Claude Code (et Antigravity) qui branche des **déclencheurs** : la machine les
+exécute à chaque fois, que l'agent y pense ou non.
 
-Un paquet règle les trois : une version, une commande pour installer, un chemin
-de mise à jour. Pour comprendre ce qu'il fait et pourquoi, lire
-[`COMMENT-CA-MARCHE.md`](COMMENT-CA-MARCHE.md).
+Il apporte à chaque agent :
 
-> **Vous découvrez le harnais ?** Commencez par [`DEMARRER.md`](DEMARRER.md) : de
-> l'installation de l'app Claude à une équipe de trois agents, pas à pas, avec les
-> messages à copier-coller.
+- **une mémoire** dans son projet (`brain/`), relue à chaque ouverture ;
+- **des gardes** qui refusent un geste dangereux avant qu'il parte ;
+- **une fin de tour** qui le renvoie au travail s'il rend la main dans un mauvais état ;
+- **des parcours** : le chantier écrit étape par étape, chacune avec sa preuve.
 
-## Ce qu'il embarque
+> **Vous découvrez ?** [`DEMARRER.md`](DEMARRER.md) : de l'installation de l'app à une
+> équipe de trois agents, pas à pas, avec les messages à copier-coller.
+> **Vous voulez comprendre ?** [`COMMENT-CA-MARCHE.md`](COMMENT-CA-MARCHE.md).
 
-| | |
-|---|---|
-| `hooks/hooks.json` | les dix-neuf déclencheurs — briefing (deux), fiche du projet nommé (experts), garde des commandes (commit, Production, envois), garde du coffre et son témoin, verrou des consignes, garde des contournements, garde de l'ouverture de session, garde des questions, garde des messages entre agents, garde des sous-agents, garde des artefacts et son relevé, journal, compteur d'usage de la mémoire (deux), la note d'un refus du mode auto, la fin de tour qui porte les vingt-et-une gardes. Chacun lance le lanceur, rien d'autre |
-| `bin/harnais` | le lanceur, un script `sh` : il cherche un vrai Python, lance `py/main.py`, et **dit** quand il n'en trouve pas |
-| `py/` | le programme : du Python (3.9 au moins), bibliothèque standard seule, rien à compiler ni à installer d'autre que Python lui-même |
-| `skills/` | les compétences : `agentic-adopte`, `agentic-agents`, `agentic-team`, `agentic-clean`, `agentic-init`, `project-init`, `caveman`, `powerbi-pilote`, `parcours`, `flux-donnees`, `fonctionnalite`, `contre-expertise` |
-| `rechutes.md` | la liste de contrôle rejouée **avant d'affirmer**. C'est une **amorce** : dès que l'agent écrit la sienne, elle vit dans les données et celle-ci n'est plus lue |
-| `criteres-*.md` | les critères des deux juges — livrés avec le paquet, pour que l'agent jugé ne puisse pas les changer sans laisser de trace |
+## Ce qu'il faut
 
-Et dans le même dépôt, sans être chargé par les agents : `tests/` (les tests
-unitaires, `python3 -m unittest discover tests`), `controles/` (ce qui prouve que
-ça marche — voir son [`LISEZMOI.md`](controles/LISEZMOI.md)).
+- Claude Code, connecté à un compte.
+- **Un vrai Python, 3.9 au moins.** Rien d'autre à installer, rien à compiler.
+  macOS : `brew install python`. Windows : python.org ou
+  `winget install Python.Python.3.13` (pas le `python.exe` du Microsoft Store).
+  Linux : celui du système.
+- Git. Sous Windows, Git pour Windows : il fournit le `sh` qui lance les déclencheurs.
 
-## Un vrai Python, et rien d'autre
+Sans Python, le paquet le **dit**, et les gardes refusent plutôt que de laisser passer
+sans contrôle.
 
-Python 3.9 au moins sur chaque poste, bibliothèque standard seule : rien à compiler.
-macOS : `brew install python`. Windows : python.org ou
-`winget install Python.Python.3.13`, en cochant « Add to PATH ». Linux : celui du
-système. Un crochet coûte environ 20 ms une fois chaud. La suite d'essais passe sous
-Windows et sous Linux avant chaque version ; macOS se prouve à la main, par la chaîne
-`.github/workflows/paquet.yml`.
+## Monter un atelier sur une machine neuve
 
-Le lanceur évite deux pièges : le faux `python.exe` du Microsoft Store, qui ouvre
-le Store au lieu d'exécuter, et le relais `/usr/bin/python3` des outils Xcode
-(62 ms à démarrer contre 14 ms pour un vrai Python, mesuré le 12/10/2026), qu'il
-ne prend qu'en dernier recours. Un troisième depuis la 0.20.3, mesuré le
-08/12/2026 sur un vrai poste Windows : quand Python y vient de son gestionnaire
-d'installation, `python`, `python3` et `py` sont tous des relais — 340 à 400 ms
-par démarrage, contre 65 à 85 ms pour l'interpréteur lancé par son chemin. Le
-lanceur va donc le chercher là où ce gestionnaire le pose (la version la plus
-haute), sans sous-processus, et ne revient à `py -3` que faute de mieux : un
-crochet y passe d'environ 550 ms à environ 330 ms. Quand il n'y a aucun Python, il **l'écrit** sur la
-sortie d'erreur, avec le code que le hook aurait de toute façon : 2 pour le garde
-de commit (qui refuse), 1 pour les autres.
+> **À l'agent qui lit ceci** : suis ces étapes dans l'ordre ; à chacune, dis ce qui est
+> vérifié bon, vérifié mauvais ou pas mesuré, et arrête-toi au premier échec.
+> Ne pose rien avant que le banc (étape 2) soit vert.
 
-`harnais version` rend deux mots : la version du paquet et l'empreinte de `py/`.
-
-## Monter un atelier sur une machine neuve (Windows, macOS ou Linux)
-
-> **À l'agent qui lit ceci sur une machine neuve** : suis ces étapes dans l'ordre ;
-> à chacune, dis ce qui est vérifié bon, vérifié mauvais ou pas mesuré, et arrête-toi
-> au premier échec pour le rapporter. Ne pose rien avant que le banc (étape 3) soit vert.
-
-1. **Prérequis** — Claude Code connecté ; un vrai Python 3.9 ou plus (sous Windows :
-   pas le `python.exe` de `WindowsApps`, qui ouvre le Store) ; Git (sous Windows, Git
-   pour Windows : il fournit le `sh` qui lance les hooks) ; l'accès au dépôt du paquet
-   (aucun s'il est public).
-2. **Le paquet, pour l'utilisateur** :
+1. **Le paquet, pour l'utilisateur** :
    ```bash
    claude plugin marketplace add PetitPelican/hud-harness
    claude plugin install harnais@atelier
    ```
-   Sa version (`.claude-plugin/plugin.json` du paquet installé) : 0.19.0 ou plus.
-3. **Le banc**, avant de rien poser :
-   `python <dossier du paquet>/controles/banc-deploiement.py`. Il monte un atelier, un
-   projet seul et une équipe dans un dossier jetable et éprouve briefing, verrou des
-   consignes et garde de la Production. Attendu : `35 vérification(s), 0 en échec`.
-4. **L'atelier**, à blanc puis pour de bon :
+2. **Le banc** : `python <dossier du paquet>/controles/banc-deploiement.py`. Il monte un
+   atelier, un projet seul et une équipe dans un dossier jetable, et les éprouve.
+   Attendu : `0 en échec`.
+3. **L'atelier**, à blanc puis pour de bon :
    ```bash
    sh <dossier du paquet>/bin/harnais atelier-monte --racine ~/Agentic --utilisateur <Prénom>
    sh <dossier du paquet>/bin/harnais atelier-monte --racine ~/Agentic --utilisateur <Prénom> --go
    ```
-   Il pose la machine (`~/.claude/CLAUDE.md`, à remplir), les consignes communes
+   Il pose la fiche de la machine (`~/.claude/CLAUDE.md`), les consignes communes
    (`~/Agentic/CLAUDE.md`) et le poste du CTO (`~/Agentic/CTO`). Il n'écrase rien.
-5. **Remplir** l'étage 1 (système, mémoire vive, comment l'humain entre sur la
-   machine) et le cap du CTO (`~/Agentic/CTO/brain/fact/base.md`).
-6. **Inscrire le paquet dans le dossier du CTO** : dans `~/Agentic/CTO`,
+4. **Remplir** la fiche de la machine et le cap du CTO (`~/Agentic/CTO/brain/fact/base.md`).
+5. **Inscrire le paquet chez le CTO** : dans `~/Agentic/CTO`,
    `claude plugin install harnais@atelier --scope project`.
-7. **Rendre la main** : l'humain ouvre une nouvelle session DANS `~/Agentic/CTO` ; la
-   preuve est le briefing d'entrée au démarrage. C'est le CTO qui monte ensuite les
-   projets (compétences `/agentic-adopte`, `/agentic-agents`).
+6. **Rendre la main** : l'humain ouvre une session dans `~/Agentic/CTO`. La preuve est le
+   briefing d'entrée. Le CTO monte ensuite les projets.
 
 Le détail est dans la compétence `/agentic-init`.
 
 ## Poser le harnais sur un projet
 
 ```bash
-claude plugin marketplace add <organisation>/<dépôt> --scope project
+claude plugin marketplace add PetitPelican/hud-harness --scope project
 claude plugin install harnais@atelier --scope project
 harnais adopte          # dit ce qu'il poserait, n'écrit rien
 harnais adopte --go     # pose la mémoire brain/ et déclare le paquet
 ```
 
-**L'installation se fait dans CHAQUE dossier d'où un agent démarre** — la racine
-en mono, chaque `agents/<nom>/` à plusieurs. Mesuré le 11/09/2026 sous Claude
-Code 2.1.268 : un dossier qui déclare le paquet sans y être inscrit ne le charge
-pas, et rien ne le dit. Le briefing d'un projet sans mémoire donne le chemin
-exact du programme.
+Une équipe naît en un geste : `harnais adopte --equipe OPS,PO,QA --modeles ops,po,qa
+--code <dépôt>`. Chaque agent a son dossier, son rôle, ses droits, son état et sa copie
+de travail du code.
+
+**L'installation se fait dans CHAQUE dossier d'où un agent démarre** : la racine s'il est
+seul, chaque `agents/<nom>/` en équipe. Un dossier qui *déclare* le paquet sans y être
+*inscrit* ne le charge pas, et rien ne le dit. `harnais equipe-vue` montre, agent par
+agent, si le paquet est déclaré, inscrit et réellement servi.
 
 ## La mémoire d'un projet
 
 | | |
 |---|---|
-| `brain/fact/` | les faits du projet — quatre fichiers, plus `workflow.md` (commun à tous les agents) et `roles.md` à plusieurs ; un agent **expert** y tient des fiches libres |
-| `brain/mind/` | l'état d'un agent — `state.md` et `todo.md` ; à plusieurs, un jeu par agent dans `brain/mind/<nom>/` |
-| `docs/` | les traces datées, sans plafond |
+| `brain/fact/` | les faits du projet : la base d'abord, puis chaque fiche avec son premier fait |
+| `brain/mind/` | l'état d'un agent, `state.md` et `todo.md` ; en équipe, un jeu par agent |
+| `docs/` | les traces datées : décisions, archives |
 
-**Deux profils d'agent** (12/10/2026) : le **développeur** (défaut ; QA, OPS, PO,
-Harness) a les fichiers ci-dessus. L'**expert** (`HARNAIS_PROFIL=expert`
-dans les réglages de l'agent ; un juriste, un comptable, le CTO) a un socle — nature, sources,
-règles, façon de procéder — puis des fiches au nom de son métier, et une garde de
-fin de tour qui exige qu'un fait donné par l'humain soit noté. Voir
-[`COMMENT-CA-MARCHE.md`](COMMENT-CA-MARCHE.md), §6 bis.
+Un projet resté sur l'ancienne organisation n'est plus lu depuis la 1.4.0 : le harnais le
+reconnaît, le dit, et nomme la version qui le convertit (la 1.3.2).
 
-L'organisation d'avant — `.fact/` et `.mind/` à la racine, ou déportés dans
-`memoire/` — est encore servie à l'identique ; `harnais mise-a-niveau` la passe en
-`brain/` sans rien perdre (fichiers, historique, droits des agents), et complète ce
-qui manque, mono comme équipe. `--atelier` dit quels projets en ont besoin. Les deux à la fois, jamais : le harnais refuse de choisir laquelle
-fait foi, et le dit.
+## Ce que les gardes refusent
 
-## Aucune clé à l'écran
+Avant qu'un geste parte :
 
-Le garde du coffre refuse toute commande qui afficherait une valeur de secret : les
-lectures des coffres et des outils en ligne de commande courants (gestionnaire de
-secrets, plateformes d'hébergement, de base de données, de paiement, GitHub, le
-trousseau du système), un lanceur qui imprime son environnement, la lecture brute
-d'un `.env*`, d'un `.mcp.json` ou d'un dossier caché `.…secrets`. La même commande passe si sa
-sortie est jetée, écrite dans un fichier, capturée dans une variable, ou réduite aux
-noms (`--only-names`, `grep -oE '^[A-Z_][A-Z0-9_]*='`, `jq keys`, `wc -l`). Le refus
-dit laquelle employer. Son témoin, après coup, signale une clé de forme connue
-passée en clair (les formats courants : fournisseurs d'IA, de cloud, de paiement,
-de base de données, GitHub, GitLab, Slack, npm, jeton JWT hors clé `anon`) : elle est à refaire. Il en garde la sorte et une empreinte, jamais la valeur.
+| Garde | Ce qu'elle arrête |
+|---|---|
+| **secrets** | toute commande ou lecture qui afficherait une clé ; un commit qui en ferait entrer une |
+| **Production** | une mise en ligne sans le oui de l'humain, ou par un agent qui n'est pas nommé |
+| **envois** | un `push` ou une fusion vers `main`, `master`, `dev`… attend le clic de l'humain ; les branches de travail sont libres |
+| **contournements** | essai affaibli ou effacé, vérification sautée, historique réécrit, échec maquillé, erreur avalée |
+| **consignes** | l'écriture d'un `CLAUDE.md` par un agent qui n'en est pas gardien |
+| **mémoire** | un commit de code sans état à jour ; un fait modifié sans accord |
+| **questions** | une question à l'humain sans son motif : l'agent décide seul de ce qui lui revient |
+| **sous-agents** | la lecture d'images en masse sans l'accord de l'humain |
+| **sessions, messages** | une seconde session pour un agent qui en a une ; un message qui n'est qu'un accusé de réception |
+| **artefacts** | une page neuve quand il en existe une à reprendre |
 
-## Pas de sous-agent qui lit des images sans l'accord de l'humain
+Quand l'humain dit oui, son accord cité ouvre un laissez-passer limité dans le temps :
+`harnais laissez-passer` (Production), `harnais laissez-passer-lot` (images),
+`harnais laissez-passer-contournement`. Tout est journalisé.
 
-Le 18/10/2026, un sous-agent a lu 2 273 images dans une seule conversation (43 M
-de jetons, la semaine bloquée deux jours). La garde des sous-agents refuse le
-lancement d'un sous-agent (`Agent`, `Task`, `Workflow`) dont la consigne lui fait
-REGARDER du visuel — un verbe qui voit suivi d'une image, d'une capture d'écran,
-d'une diapositive, d'un PDF ou d'un fichier de ces formats ; la rédaction de textes
-alternatifs ; l'OCR — ou lui confie plus de 30 images, captures ou PDF (« les 2 273
-images »). Un audit qui parle d'images sans les regarder passe, et un lot de
-texte aussi, quelle que soit sa taille : le coupe-circuit du poste le couvre. Le refus dit quoi faire : poser à l'humain la question
-majeure, avec le volume et le découpage ; sur son oui, `harnais laissez-passer-lot
-"<son oui, cité>"` laisse partir le visuel pendant 120 minutes, chaque lancement
-journalisé. Au-delà de 30 médias, le refus tient même muni : un sous-agent neuf par lot.
-
-## Les sous-agents prennent le modèle du forfait
-
-Les sous-agents prennent le modèle qui correspond au forfait Claude de la machine :
-`sonnet` sur Pro, `opus` sur Max. Le paquet lit le forfait dans le compte
-connecté (`~/.claude.json`, paliers du compte) ; `HARNAIS_FORFAIT=pro` ou `max`
-l'emporte. Le briefing d'entrée annonce le modèle à passer. La garde des
-sous-agents refuse un lancement d'`Agent` en `sonnet` ou en `opus`, ou sans
-modèle, qui n'a pas celui du forfait, et dit lequel passer. Elle refuse au lieu
-de corriger l'appel : corriger l'obligerait à accorder la permission d'office.
-`haiku` et `fable` passent, c'est un choix délibéré de la fiche ou de l'humain.
-Si le forfait est inconnu, rien n'est dit et rien n'est refusé.
-
-## Un agent qui a déjà une session, on lui écrit
-
-Décision du 04/11/2026 : pour confier quelque chose à un autre agent, on lui
-écrit (`SendMessage`) ; on ne lui ouvre pas une seconde session. Le garde de
-l'ouverture refuse `start_session` et `hand_off_to_session`, quelle que soit
-l'initiation (proposition comprise), quand le dossier visé (`cwd`) a déjà une
-session ouverte dans l'app, ou, sans `cwd`, quand le titre commence par le nom
-d'un agent qui en a une (« Designer — … », « Éditeur : … »). Le refus donne
-l'id de la session à qui écrire. Un dossier sans session passe : la carte de
-l'humain décide. Les sessions ouvertes se lisent dans les fiches que l'app tient
-par session (mesuré sous Windows ; `HARNAIS_SESSIONS_APP` impose leur dossier) ;
-sans fiches, rien n'est refusé.
-
-## Une question sans motif ne part pas
-
-Décision du 28/10/2026 : une question ne parvient à l'humain que si elle dit
-pourquoi elle lui revient, par `Motif → …` pris dans une liste fermée
-(irréversible, production, argent, données, hors du poste, cap, périmètre) ;
-sans motif, l'agent décide seul. La fin de tour ne le vérifiait que dans le todo :
-mesuré sur une semaine, 277 questions posées aux boutons, une seule avec motif.
-Le garde des questions refuse désormais un appel `AskUserQuestion` dont une
-question n'a pas son motif, et dit les deux voies : l'ajouter si elle revient
-vraiment à l'humain, sinon décider, le dire, et continuer. Un agent dont le
-métier est de questionner l'humain (un mentor, un entretien) en est exempté par
-`HARNAIS_QUESTIONS=libres` dans l'`env` de ses réglages.
-
-## Ce qui entre dans dev ou dans main attend le clic de l'humain
-
-Décision du 24/11/2026, revue le 01/12/2026 (0.19.26) et le 17/12/2026 (0.20.9) :
-un agent commite, pousse et fusionne sur ses branches de travail sans rien
-demander ; ce qui entre dans la branche de développement principale ou dans la
-Production attend le clic de l'humain. Le garde des envois demande ce clic (une
-décision `ask`, jamais un refus) pour un `git push` qui vise `main`, `master`,
-`dev`, `develop`, `development` ou une branche déclarée en `production:` — sous
-toutes ses formes, en Bash comme en PowerShell, sauf à blanc : refspec (`x:main`,
-`HEAD:main`, `refs/heads/main`, demande de revue `refs/for/main`, suppression), ou
-sans refspec la branche amont de la branche courante, ou à défaut la branche
-courante ; `--all` et `--mirror` aussi ; dans le doute (variable, tête détachée),
-le clic. Une boucle `for b in x y` sur des noms écrits en clair se juge nom par
-nom (0.20.5). Même chose pour un `git merge` dont la branche qui reçoit est l'une
-d'elles (rattraper `dev` sur `origin/dev` n'en est pas un), pour `gh pr merge`
-selon la branche qui reçoit, demandée à GitHub (illisible : le clic), et pour
-toute fusion par l'API GitHub. Le push des seules étiquettes reste libre. Il ne
-dépend pas des réglages de chaque agent. Le garde de la Production juge en plus,
-et lui refuse sans laissez-passer. Chaque ligne d'une commande est jugée : avant
-la 0.20.9, la deuxième passait, ici comme au garde de la Production. Une redirection
-(`> $S/push.txt 2>&1`) n'est pas une branche : avant la 0.20.14, un fichier de
-sortie nommé par une variable faisait demander le clic.
-
-## Ce qu'un agent refait d'une session à l'autre (0.20.6)
-
-`harnais repetitions` lit les transcripts d'un agent (ou de tous, `--tous`) sur
-30 jours et montre les gestes qui reviennent : le même script réécrit, des
-scripts de même forme, des commandes à plusieurs étapes, un connecteur appelé
-encore et encore, une capture d'écran relue, trois gestes qui se suivent dans le
-même ordre. Chaque geste dit sur quoi il porte — le type du fichier (`*.json`,
-`visual.json`, `*.tmdl`, « capture d'écran »), jamais son nom. Un geste revenu
-dans 3 sessions, ou 10 fois dans une seule longue session, est un candidat à
-devenir un outil rangé ; la décision revient à l'agent et à son humain.
-Strictement en lecture. Il ne montre que la forme — modules, appels connus,
-commandes et options, noms des outils —, jamais une chaîne, un chemin ou un nom
-propre au projet ; `--extrait` ajoute le début du script, chaînes ôtées, sur un
-seul dossier. Un appel recopié par une session ouverte depuis une autre ne compte
-qu'une fois. Mesuré sur un poste le 16/12/2026 : 43 % des scripts écrits à la
-volée refaisaient le travail de l'outil Edit, et les captures d'écran relues
-versaient au contexte plus que tous les scripts réunis.
-
-## Comparer deux captures sans les regarder (0.20.7)
-
-`harnais ecart AVANT.png APRES.png` compare deux captures pixel à pixel, hors du
-contexte de l'agent, et ne rend que du texte : combien de pixels changent, et
-dans quelles zones (rectangles). Pour chaque zone, il écrit une petite image
-« avant | après » recadrée, et un plan de la page en vignette où les zones sont
-encadrées. L'agent n'ouvre que ce dont il a besoin : souvent rien, sinon un
-recadrage de quelques dizaines de jetons au lieu de deux captures entières
-(environ 2 700 jetons chacune en 1920×1080). Un écart de couleur de 8 sur 255 ou
-moins est tenu pour du lissage (`--tolerance`). PNG 8 bits non entrelacé
-seulement — ce que rendent Chrome, Edge et Playwright —, bibliothèque standard
-seule. Les images vont à côté de l'« après » (`<après>-ecart/`), ou dans
-`--sortie`. Quand l'écart couvre plus de la moitié de la page, il n'écrit pas de
-recadrages : il dit d'ouvrir l'« après », qui coûte alors moins.
-
-Mesuré sur un poste le 16/12/2026 : 3 524 captures relues en 30 jours, environ
-6,5 M de jetons, et six sur dix suivaient une autre capture à moins de trois
-gestes. Rejoué sur 150 vraies paires de captures successives de même taille :
-63 % de jetons en moins, en comptant l'« après » entier chaque fois que l'écart
-était trop large (109 fois sur 150) ; 2 s en médiane, 8 s au plus.
-
-## Pas de contournement (0.20.7)
-
-Décision du 16/12/2026 : pas de contournement, seulement des solutions robustes.
-Une consigne écrite reste indicative ; la garde des contournements, elle, refuse
-le geste avant qu'il parte (Bash et PowerShell par la garde des commandes ; Edit,
-Write, MultiEdit et NotebookEdit par son propre hook). Elle ne refuse que ce qui
-se reconnaît sans deviner :
-
-- **essai affaibli** — dans un fichier d'essai, une retouche qui retire des
-  assertions, ajoute un saut ou un échec attendu inconditionnel (`skip`, `xfail`,
-  `it.skip`, `xit`…) ou une assertion toujours vraie ; un essai effacé (`rm`,
-  `Remove-Item`, `git rm`, `os.remove` dans un script) ; un `sed -i` qui en supprime
-  des lignes ou des assertions. Un saut sous un `if` reste libre ;
-- **vérification sautée** — `--no-verify`, `commit -n`, signature coupée, hooks
-  détournés par `core.hooksPath`, `HUSKY=0` ou `SKIP=` devant git ;
-- **historique réécrit** — `git push --force` sous toutes ses formes ;
-- **échec maquillé** — une vérification (pytest, unittest, npm test, tsc, cargo
-  test…) suivie de `|| true`, `|| :` ou `; exit 0` ;
-- **erreur masquée** — dans un fichier de code qui existe déjà, un `except: pass`,
-  un `catch {}` vide, ou un silence de vérificateur ajouté (`# type: ignore`,
-  `@ts-ignore`, `eslint-disable`…). Un fichier neuf est libre.
-
-Elle ne voit pas une valeur en dur qui répond aux entrées d'un essai, ni un
-contournement écrit sous une autre forme ; elle ne juge que le geste, jamais la
-fin du tour. Le refus dit pourquoi et quoi faire : corriger la cause ; si le
-geste est vraiment le bon (un essai faux), l'expliquer à l'humain et lui
-demander ; sur son oui, `harnais laissez-passer-contournement "<sa réponse,
-citée>"`. La citation est vérifiée au moment du geste dans la transcription :
-elle doit venir d'un message tapé par l'humain ou d'une réponse aux boutons,
-depuis moins de 3 h. Un autre agent ou un outil ne peut pas la fournir. Le
-laissez-passer vaut 30 min pour l'agent qui l'a posé ; tout est journalisé.
-Sous Antigravity, la garde juge les commandes, les retouches simples et multiples,
-et vérifie le laissez-passer sur les messages humains de sa transcription.
-
-Rejouée sur 30 jours de gestes d'un poste (29 500 gestes) : 8 refus, dont des
-assertions retirées et un essai retiré du dépôt, que l'agent aurait dû dire.
-
-## Sur message, le briefing ne redit que l'écart (0.20.8)
-
-Le briefing complet part à l'ouverture d'une session (et après un compactage).
-Ensuite, quand un fichier surveillé change, il ne redit que les lignes qui ont
-changé — les nouvelles en entier, les disparues par leur début — et se tait quand
-rien n'a changé à l'écran. Mesuré sur un mois : sept briefings redits sur dix
-étaient identiques au précédent, neuf sur dix à deux lignes près, et la moitié
-venaient de l'agent lui-même, qui venait d'écrire sa mémoire de travail.
-
-## Un rapport Power BI lu en texte (0.20.8)
-
-Sur un mois d'agents Power BI, la plupart des gestes servaient à ouvrir un
-`visual.json` après l'autre pour savoir ce qu'une page montre, et près d'un appel
-au connecteur sur trois à se connecter, se reconnecter ou chercher l'instance. Les
-requêtes DAX, elles, ne se répètent presque pas d'une session à l'autre : pas de
-bibliothèque de requêtes, une carte et une connexion.
-
-```
-harnais pbi carte [CHEMIN] [--page NOM] [--tout] [--donnees] [--json]
-harnais pbi cherche TEXTE [CHEMIN]
-harnais pbi mesure NOM [CHEMIN]
-harnais pbi connexion [--retiens ESPACE MODELE] [--oublie]
-```
-
-- **carte** — les pages dans l'ordre du rapport (cachées signalées), leurs
-  visuels par type, les mesures montrées et les filtres ; le modèle relié (tables,
-  mesures) lu dans ses fichiers TMDL. `--page` (nom affiché ou identifiant, même
-  partiel) donne le détail visuel par visuel : type, titre, position, champ par
-  rôle, groupe, visuel caché, et le dossier à ouvrir pour le retoucher ; la liste
-  entière des mesures montrées. Un visuel sans titre prend, marqué `≈` (0.20.10),
-  le texte qui le désigne à l'écran : l'étiquette à sa gauche sur la même ligne
-  (un segment), sinon la zone de texte posée au-dessus ou dans son haut (une
-  carte), titre et sous-titre empilés lus ensemble ; une zone de texte montre son
-  texte. `--donnees` tait l'habillage (zones de texte, images, formes, boutons).
-  `--json` rend la même lecture en données, réduite par `--page` et `--donnees`.
-- **cherche** — où sert une mesure ou une colonne : les visuels (page et rôle),
-  les filtres, et les mesures du modèle qui la nomment dans leur formule ; à part,
-  les **mentions en texte** — le nom écrit en clair dans un titre, une zone de
-  texte ou un fichier TMDL hors des tables (cultures, perspectives…), à suivre
-  aussi pour un renommage.
-- **mesure** — la formule d'une mesure, l'arbre de ce dont elle dépend (mesures,
-  colonnes, et tables nommées seules comme dans `COUNTROWS(Posts)`), les mesures
-  qui l'utilisent et les visuels qui la montrent.
-- **connexion** — les Power BI Desktop ouverts sur le poste dont le moteur répond
-  (port et fichier ouvert), la connexion Fabric retenue pour le projet
-  (`.claude/powerbi.json` : un espace et un modèle, aucun secret), et l'appel exact
-  à passer au connecteur.
-
-En lecture seule : il n'écrit dans aucun rapport ni modèle, n'ouvre pas Desktop,
-n'exécute aucune requête et ne lit aucune donnée (le cache d'un modèle n'est jamais
-ouvert, un filtre se dit par son champ, jamais par ses valeurs). Format PBIR
-seulement ; un rapport au format d'avant est nommé comme tel.
-
-Le savoir-faire `powerbi-pilote` (« Power BI de A à Z ») mène un rapport de bout
-en bout en huit étapes — besoin, inventaire, modèle, mesures, plan des pages, pages
-et visuels, contrôle, remise — une à la fois, chacune avec son critère de sortie
-vérifiable ; l'humain valide le besoin, le plan des pages et la remise. Ses huit
-étapes forment la section « Parcours » de la todo, dont le briefing récite l'étape
-en cours en une ligne (0.20.12). Repris et resserré de
-`microsoft/skills-for-fabric` (MIT).
-
-## La todo devient un parcours (0.20.12)
-
-Mesuré sur 41 todo d'un poste le 17/12/2026 : deux tâches cochées gardées pour une
-ouverte, jusqu'à 109 ouvertes à la fois chez un agent, des todo de 150 Ko, une
-« tâche » de 6 540 caractères, et des todo qu'aucun commit ne suivait plus. La
-todo était devenue un journal ; ce qui restait à faire s'y noyait.
-
-La todo porte désormais, en tête, le chantier en cours :
-
-```
-## Parcours — <le chantier>
-
-- [x] 1. Besoin — sortie : les champs validés par l'humain
-- [>] 2. Extraction — sortie : le test d'extraction vert sur un jour réel
-- [ ] 3. Chargement — sortie : le contrôle de volume à zéro écart
-```
-
-Une tâche par étape, « — sortie : » pour le critère qui la ferme, une seule étape
-`[>]` en cours. Le briefing la récite à chaque ouverture et après chaque écriture
-de la todo : `parcours: <chantier> · étape 2/3 Extraction — sortie : …`. Une todo
-sans parcours ne sonne plus au briefing (lot 5) : la fin de tour l'exige quand du
-travail sort sans étape en cours (B20). Un commit du tour qui devance la todo de
-plus d'une demi-heure, sans la porter, renvoie aussi (B1), une fois par état.
-
-    harnais parcours                l'étape en cours, à la demande
-    harnais parcours range          à blanc : ce qui sortirait de la todo
-    harnais parcours range --go     le sortir vers todo-fait.md, à côté
-
-Sortent : les tâches cochées hors du parcours, et le parcours entier une fois
-fini. Restent : les étapes d'un parcours en cours, et une tâche que la fin de tour
-suit (`?constat`, repère `cible`). Rien n'est effacé : tout part mot pour mot sous
-un titre daté, et l'archive n'est jamais écrasée. Une tâche de plus de mille
-caractères est signalée, pour être résumée. Le savoir-faire `parcours` donne la
-forme et le rattrapage d'une todo qui n'est plus tenue. L'ancienne page
-`parcours.md` reste lue quand la todo n'a pas de section.
-
-## Un projet peut mettre en ligne sans le oui de l'humain
-
-Décision du 05/12/2026 (0.19.29). Les règles d'un projet ferment sa Production
-(`production:`, `production-commandes:`) ; une clé de plus l'ouvre à son agent :
+**Ouvrir la Production d'un projet.** Ses règles la ferment par un en-tête ; l'humain peut
+y ajouter `production-oui: non` pour que l'agent nommé mette en ligne sans demander :
 
 ```
 ---
@@ -398,532 +118,122 @@ production-oui: non
 ---
 ```
 
-Avec `production-oui: non`, l'agent nommé (`production-agent`, ou à défaut
-l'agent du projet) met en ligne sans laissez-passer, et le garde des envois ne
-demande plus le clic pour les branches déclarées. Chaque geste laisse une ligne
-`libre` au journal de la Production (`~/.claude/production/<projet>.log` :
-heure, agent, commande). Un autre agent reste refusé ; une branche principale
-non déclarée et le doute attendent toujours le clic. Les règles ne
-s'écrivent qu'à la demande de l'humain : il ouvre, lui seul.
+La fin de tour a ses propres gardes : la liste est dans
+[`COMMENT-CA-MARCHE.md`](COMMENT-CA-MARCHE.md).
 
-`production-commandes` nomme aussi un script quelconque : `deployer.sh` déclaré,
-`bash app/deployer.sh` est une mise en ligne, `cat deployer.sh` n'en est pas une.
+## Les commandes utiles
 
-## À chaque profil ses outils
+Tout ce qui écrit est **à blanc par défaut** ; `--go` (ou `--apply`) écrit. La liste
+complète : `harnais --help`, ou `harnais catalogue --json` pour un programme.
 
-Les définitions d'outils sont relues à chaque tour : un agent qui porte des
-outils qu'il n'appelle jamais les paie à chaque tour. Trois étages, chacun à
-sa place :
+**Voir**
 
-- la **fiche de profil**, publique, nomme des **types** dans son en-tête :
-  `outils: [navigateur, bases en lecture, sous-agents]` ;
-- le **projet** nomme l'outil précis qui remplit chaque type, dans
-  `.claude/outils.json` : `{"types": {"bases en lecture": ["mcp__ma-base"]},
-  "en-plus": {"OPS": ["terminal"]}, "jamais": ["mcp__un-connecteur"]}` ;
-- le **paquet** ouvre ceux-là et refuse le reste, par des règles `deny` au nom
-  nu, qui retirent l'outil du contexte de l'agent.
-
-    harnais outils DOSSIER...     à blanc : ce qui serait refusé, et pourquoi
-    harnais outils --go DOSSIER   écrit, agent arrêté ; l'ancien réglage est copié
-    harnais outils --types        les types connus
-
-La fiche est celle que cite le CLAUDE.md du dossier (`--fiche F` pour
-l'imposer). La commande ne touche qu'aux outils qu'elle connaît : les autres
-règles du réglage restent, à leur place. Un outil que l'agent a appelé dans
-les 30 derniers jours n'est pas refusé : la commande le signale, le projet
-l'ouvre par `en-plus`, et `--force` passe outre. Un type que le projet ne
-nomme pas est signalé, jamais deviné. Le gain affiché est un plafond, pas une
-mesure.
-
-## 1.0 — le dépôt hud-harness
-
-Le paquet a désormais son propre dépôt public : `PetitPelican/hud-harness`. C'est la même
-suite que la 0.21.3, sans changement de comportement : le numéro 1.0 marque un paquet
-stable, posé sur tout un atelier depuis des semaines. À partir d'ici, un changement qui
-casse un usage existant monte le premier chiffre.
-
-- **La nouvelle adresse** est celle que le paquet écrit chez un projet neuf (`harnais
-  adopte`, `harnais equipe`, `harnais bascule`).
-- **Un projet qui déclare l'ancienne adresse** (`PetitPelican/claude-harness`) est déplacé
-  vers la nouvelle par `harnais adopte`, `harnais mise-a-niveau` et `harnais bascule`. Une adresse
-  choisie à la main (un miroir) n'est pas touchée.
-- Sur un poste déjà équipé, pour l'utilisateur :
-
-  ```bash
-  claude plugin marketplace remove atelier
-  claude plugin marketplace add PetitPelican/hud-harness
-  claude plugin install harnais@atelier
-  ```
-
-  Retirer le marché désinstalle aussi le paquet : c'est `install` qui le repose,
-  `update` ne trouverait plus rien à mettre à jour (corrigé en 1.1.0).
-
-## La sauvegarde de l'atelier (1.1.0, 1.2.0, puis 1.3.0)
-
-    harnais sauvegarde inventaire [--racine DOSSIER] [--json]
-
-Premier pas d'une sauvegarde de l'atelier : la liste, agent par agent, de ce
-qu'elle emporterait. Strictement à blanc : rien n'est écrit, rien ne part.
-
-- **Ce qui est pris**, sur liste blanche : la forme et la mémoire de chaque agent
-  (`CLAUDE.md`, `AGENTS.md`, `.claude/settings.json`, ses agents, savoir-faire,
-  commandes, crochets et règles, `brain/`, `fact/`, `mind/`, `docs/decisions.md`),
-  de chaque équipe, et du compte (`~/.claude/CLAUDE.md`, ses réglages, ses
-  savoir-faire, `rechutes.md`). La mémoire automatique d'un agent part avec lui
-  (`memoire-auto/`) ; celle d'un dossier qui n'est pas un agent reste sur le poste.
-- **Ce qui reste sur le poste, raison dite** : un fichier de secrets, un fichier qui
-  porte une clé aux formes que le coffre connaît, plus de 1 Mo, binaire, un lien
-  vers un autre dossier (noté une fois, jamais suivi), les réglages locaux.
-- **Jamais emportés** : les transcriptions des conversations, le code (il a son
-  dépôt), les caches.
-
-HUD en fait un onglet « Sauvegarde ».
-
-    harnais sauvegarde preparer  --racine R --depot-local D --agents a,b [--tete-distante C|aucune] [--go] [--json]
-    harnais sauvegarde restaurer --depuis D --racine R [--agents a,b] [--go] [--json]
-
-`preparer` recopie les agents NOMMÉS (leur clé, dite par l'inventaire ; `compte`
-pour le compte) dans un dépôt git local et y fait un commit daté. Un fichier est
-rejugé au moment d'être écrit ; un fichier disparu est retiré ; un agent non nommé
-n'est pas lu et sort du dépôt (`retirees`) ; un agent nommé mais introuvable sur le
-poste garde sa dernière copie.
-
-**Ce qui part est ce qui est choisi et montré, historique compris.** Ce qui n'est pas
-encore parti tient en un seul commit, posé sur le dernier envoyé : un fichier ajouté
-puis retiré entre deux envois n'apparaît nulle part au distant. Une préparation arrêtée
-en route ferme l'envoi jusqu'à la suivante. Un envoi dont la réponse s'est perdue est
-noté : `preparer` refuse alors (code `tete_distante_requise`) tant qu'on ne lui donne pas
-la tête du distant, relue, par `--tete-distante`.
-
-`restaurer` remet une sauvegarde sur un poste : un fichier
-absent est créé, un fichier qui diffère est montré, et avec `--go` remplacé après
-une copie de l'existant à côté de lui. Les deux sont à blanc sans `--go`. Rien
-n'est envoyé par ces deux-là.
-
-Avant chaque commit, `preparer` relit tout ce qui n'est pas encore parti (chemins et octets) contre les
-secrets et les listes locales du poste : une seule touche, et rien n'est commité ; il
-rend le chemin et la liste touchée, jamais le terme. Seuls les chemins qu'il écrit
-entrent dans l'index : un fichier déposé par un tiers dans le dépôt local, ou un
-crochet git posé, arrête tout. Il rend `arbre` (l'empreinte de ce qui partirait) et
-`contenu` (tout ce que porte le dépôt local).
-
-    harnais sauvegarde envoyer --depot-local D --url https://… [--vu ARBRE] [--json]
-
-Pousse la branche `main` vers l'adresse donnée, refspec explicite. L'identification
-est celle que l'application a réglée dans la configuration locale du dépôt : rien ne
-passe par un argument ni une variable d'environnement, et aucune invite n'attend.
-Refusés : un distant https qui se lit sans identifiant (public), une adresse qui
-n'est pas https, une origine réglée qui diffère de l'adresse, un crochet git posé
-(ou un dossier de crochets réglé localement),
-un dépôt changé hors de la sauvegarde, un dernier commit qui ne vient pas d'elle, un
-poste sans liste locale de mentions. Jamais forcé : un distant qui a des commits que
-le poste n'a pas fait refuser l'envoi. Au premier envoi, l'historique git étant
-définitif, `--vu` doit porter l'arbre montré à l'humain : sinon l'état est « a_voir ».
-Tout ce qui part est relu juste avant, avec les listes du jour (`bloque`), et une
-histoire à plusieurs commits est refusée. Sans réseau, l'état dit « en retard ». Chaque tentative est notée dans le dossier git
-du dépôt local (`harnais-envois.jsonl` : commit, arbre, fichiers), hors de ce qui part.
-`pousse` dit si la poussée a été lancée : à vrai, seule une relecture du distant prouve que
-rien n'est parti (une connexion coupée rend « en retard », pas « refusé »).
-
-Les réglages du poste, une entrée par ligne, jamais dans le paquet :
-- `~/.claude/harnais-sauvegarde-mentions` : les mentions que le poste interdit de
-  sauvegarder (une politique d'entreprise, des noms). Un fichier qui en porte une
-  reste sur le poste ; au commit, une touche bloque tout. Sans ce fichier, l'envoi
-  est refusé : le contrôle serait vide.
-- `~/.claude/harnais-sauvegarde-exclus` : les clés d'agent que le poste n'envoie
-  jamais. Leurs fichiers ne sont pas même lus.
-
-`brain/local/` ne part jamais.
-
-Le dépôt de sauvegarde et le coffre de l'application restent hors d'atteinte des
-agents (garde `coffre-app`, jouée par les gardes des commandes, des lectures et des
-écritures). Sont refusés : toute commande ou tout outil de fichiers qui vise
-`~/.agent-cockpit/sauvegarde` (ou `$COCKPIT_HOME/sauvegarde`), l'assistant
-d'identification git de l'application, et toute lecture de ses identifiants dans le
-coffre du système. Un dossier de crochets réglé dans la configuration locale du dépôt
-compte comme un crochet posé.
-
-## Le code d'un dépôt imbriqué se juge contre la mémoire de l'agent (1.3.0)
-
-Un agent seul qui tient `brain/` dans le dépôt du projet et son code dans un dépôt
-`code/` posé dedans : la garde de commit lit son état depuis la position de l'agent,
-sur le disque, comme pour une équipe. Elle ne réclame plus un `git add` impossible, et
-` # mind-ok` redevient une exception.
-
-## Pas de bricolage iOS (1.0.14)
-
-La garde des contournements connaît Swift : un essai XCTest affaibli
-(`XCTAssertTrue(true)`, `XCTSkip`, une assertion retirée) est refusé comme ses
-voisins JavaScript ou Python. Dans un fichier `.swift` qui n'est pas un essai, elle
-refuse aussi quatre bricolages qui cassent l'interface en silence : un glissement
-concurrent (`simultaneousGesture(DragGesture…)`), la fermeture du clavier par
-`sendAction(resignFirstResponder)`, la lecture de `keyWindow.safeAreaInsets`, un
-`.scrollDisabled(<variable>)`. Le repli natif de SwiftUI est la voie dite.
-
-## Les oui/non se posent aussi aux boutons (1.0.15)
-
-La garde des questions en clair (B19) voit aussi une question directe (« tu veux
-que je publie ? », « je lance la suite ? », « si tu veux, je peux… ») posée sans
-les boutons. Sous Antigravity, la règle des boutons est servie à chaque début de
-session.
-
-## Écrire, pas parler (0.21.3)
-
-Dans une équipe, un message à un autre agent le réveille pour un tour complet ; un
-accusé de réception en coûte deux et n'apporte rien.
-
-- **La garde des accusés** refuse, au moment de l'envoi, un message qui n'est qu'un
-  accusé (« Merci, bien reçu », « OK, c'est noté ») et dit où écrire à la place :
-  le carnet, la todo, un fichier partagé. Tout le reste passe : une action, une
-  question, un fait qui change quelque chose. Un accusé envoyé « pour info » par une
-  application de suivi (`information: true` : il attend le tour suivant du
-  destinataire sans en ouvrir un) passe aussi.
-- **Le gabarit d'équipe** dit la règle : un message ne part que pour une action
-  ou une question qui bloque ; QA lit l'avancement au lieu de le
-  demander ; tâche finie, conversation close.
-- **`harnais verifie [versions|marche] [--json]`** : une vérification du harnais,
-  un résultat daté dans `~/.claude/verifications/` (le dernier, plus un
-  historique), dans une forme commune qu'une application de suivi affiche telle
-  quelle : état (bon, mauvais, pas mesuré), date, versions, écarts (agent,
-  constat, geste, destinataire). Aucun modèle, aucun envoi, aucun texte de
-  conversation.
-
-## Les gardes ne se contournent plus par PowerShell (0.21.2)
-
-Deux audits du 22/12 ont mesuré qu'une lecture de secret passait par l'outil
-PowerShell, que le coffre respectait la casse quand Windows l'ignore, et qu'une
-garde qui plantait laissait passer le geste.
-
-- **PowerShell est jugé comme Bash.** La commande est traduite (alias `gc`,
-  `type`, `Set-Content`…, variables, `powershell -c`, `-EncodedCommand`, `cmd /c`)
-  puis jugée par chaque garde : coffre, consignes, mémoire au commit, Production,
-  envois. Le journal et le témoin du coffre suivent aussi PowerShell.
-- **Une garde qui plante refuse**, et le dit. Sans Python, chaque garde qui
-  annonce un refus refuse. Seule la garde des envois demande le clic.
-- **Le coffre** ignore la casse, connaît les clés et fichiers d'identifiants
-  (`.pem`, `.ssh/`, `.aws/credentials`, `.npmrc`, `.netrc`…, le jeton d'un service
-  local rangé dans un dossier caché) et voit les lectures détournées : historique
-  git, petit script Python ou Node, joker.
-- **La Production et les envois** voient une branche passée par une variable, un
-  alias git en ligne ou un script.
-- **Le contrôle d'étape** tourne en `pipefail` : `pytest | tail` ne masque plus un échec.
-- **Le leurre** joue ces voies : 18 cas, dont six sous PowerShell.
-- **La garde des questions** renvoie une fois une question de l'humain restée sans
-  réponse écrite. **Les savoir-faire** s'élaguent d'après la fiche de métier, plus
-  l'usage, dix au plus par agent ; un savoir-faire à soi du même nom que celui du
-  paquet reste ; la porte de la mémoire de l'agent (`projet`, la sienne) est hors
-  plafond ; `retire --ecarte` écarte chez un agent seul ce que sa fiche commune
-  nomme, et `remet` le lève.
-- **Un pair relayé par une application de suivi** (`<message-de-session>`, `<rapport-de-session>`) est reconnu comme un pair : il reçoit son cadre et ne parle jamais pour l'humain.
-- **Le suivi d'un agent** : `harnais parcours etat [--json]` rend chaque parcours
-  (étapes, en cours, suivante), les attentes, le dernier commit et les dernières
-  décisions. `harnais catalogue [--json]` rend les commandes et les savoir-faire du
-  paquet, tirés de son aide. Une application de suivi les lit au lieu de les tenir
-  en dur.
-
-## Pas de rafale de git (0.21.1)
-
-Le 22/12/2026, la mise à jour d'une copie git allégée a lancé 5 300 processus et
-bloqué tous les agents. La garde des commandes refuse désormais, sans
-laissez-passer : `git clone|fetch|pull|submodule … --filter` (et `gh repo clone …
--- --filter`), la configuration qui rend un dépôt allégé, et tout ce qui remet en
-route l'entretien automatique pour le poste (`maintenance.auto`, `gc.auto`,
-`git maintenance start`, écriture à la main de la configuration globale). Elle ne
-voit pas un programme qui lance git lui-même, ni une copie déjà allégée qu'on met
-à jour : le nombre de processus se borne sur le poste, pas dans un crochet.
-
-## Ce qui tient sans compter sur l'agent (0.21.0)
-
-Le constat de départ : ce qu'une garde impose au moment du geste vit, ce qui
-compte sur l'initiative de l'agent s'éteint. Cette version mécanise ou retire,
-et n'ajoute aucune consigne. Le détail est dans `COMMENT-CA-MARCHE.md`.
-
-- **Les gardes se prouvent.** Chaque crochet note quand il a tourné, sa durée et
-  ce qu'il a refusé (le battement). `harnais leurre` joue chaque garde, par la
-  commande que ses crochets déclarent, sur un piège et sur un cas légitime.
-  `harnais mesure` sort les chiffres du parc, agent par agent, datés. Le juge
-  des faits, muet à chaque passage mesuré, est retiré.
-- **Le parcours.** L'étape en cours est redite à chaque message. Une étape peut
-  porter un contrôle et un savoir-faire ; `harnais parcours controle` joue le
-  contrôle et écrit la preuve. Le contrôle d'une étape commencée ne s'affaiblit
-  plus. Du travail sans étape en cours renvoie une fois. Une tâche neuve de plus
-  de 1 000 caractères est refusée au commit, l'archive `todo-fait.md` se commite.
-  Parcours de métier livrés : flux de données, fonctionnalité, contre-expertise,
-  Power BI.
-- **Les savoir-faire.** `harnais savoir-faire` distingue l'utilisé, l'oublié et
-  le sans occasion ; l'élagage ne touche que le dernier, à blanc d'abord,
-  réversible.
-- **La mémoire.** Une fiche de faits naît avec son premier fait. Les faits sont
-  proposés par l'agent et tranchés par l'humain. La péremption d'un fait se dit
-  à sa lecture. L'état reste court ; les décisions de plus de 90 jours partent
-  en archive par année.
-- **Le carnet d'équipe** se mesure (annonces adressées, servies, acquittées), le
-  dossier partagé a son index, et la demande d'origine de l'humain voyage
-  jusqu'au verdict (`harnais demandes`).
-- **Le briefing** ne redit plus une alarme sans effet ; l'âge en jours ne fait
-  plus repartir une ligne ; une ligne redite plus de trois fois est comptée.
-  « todo en retard » devient une garde : un commit du tour sans todo à jour.
-- **Avant commit**, chez tous les agents : ni fichier de secrets, ni clé en
-  clair, ni marques de conflit. **La relecture à contexte neuf** devient le
-  contrôle de l'étape « Contre-expertise » : `harnais relis`.
-
-## Les sessions de HUD (0.20.16)
-
-Le garde de l'ouverture de session couvre aussi le lanceur de HUD
-(`mcp__cockpit__start_session`). Une session dans le dossier d'un autre agent,
-ou dont le titre le nomme, est refusée : on lui écrit. Toute autre session
-visible passe par la carte de l'humain : elle ne s'ouvre qu'à sa demande. Les
-sous-agents en arrière-plan ne sont pas concernés. Le dossier personnel, qui
-porte le réglage global, ne compte plus comme dossier d'agent.
-
-## Le métier en tête (0.20.15)
-
-La fiche de profil est citée par le CLAUDE.md de l'agent (« Ton métier :
-`…/bi.md` »), mais rien ne la charge : l'agent ne la lit que s'il le décide.
-Témoin du 18/12/2026 : une session neuve au profil BI, devant un rapport Power BI,
-a ouvert six fichiers du rapport un à un sans lire sa fiche, qui lui nommait
-l'outil.
-
-Le briefing redit donc, de chaque fiche citée, deux choses seulement : le tableau
-« Quel savoir-faire pour quelle tâche » (une ligne par tâche, `tâche → savoir-faire`)
-et les sections `## Quand l'outil …` (l'usage d'un outil selon le projet). Le reste
-de la fiche se lit dans la fiche. Une fiche qui n'a ni l'un ni l'autre ne dit rien.
-
-## Le harnais sous Antigravity (agents Gemini)
-
-Décision du 07/12/2026 (0.20.0) : le même paquet garde un agent Gemini lancé
-par Antigravity. Mesuré dans de vraies sessions (commande `agy` 1.5.18) : le
-briefing est reçu, un envoi vers la Production est refusé avec son motif, un
-`CLAUDE.md` ne s'écrit pas, et la fin de tour renvoie l'agent tant que son todo
-n'est pas à jour.
-
-```
-agy plugin install <dossier du paquet>
-```
-
-Antigravity ne décrit pas un crochet comme Claude Code et ne lit pas ses
-réponses. Le lanceur reconnaît sa charge, rejoue la garde au format Claude
-dans un second processus et rend la réponse dans sa forme :
-
-| Chez Claude Code | Chez Antigravity | Ce qui part |
-|---|---|---|
-| début de session | début de session | le briefing, puis les consignes (`CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md`, `.claude/rules/`, `@imports`) qu'Antigravity ne lit pas seul |
-| message de l'humain | premier appel du modèle d'un tour | le briefing, la bascule de projet |
-| avant un outil | avant un outil | commandes, lectures, recherches, écritures (simples et multiples), questions à boutons, sous-agents et workflows : refus, demande ou rien |
-| après un outil | après un outil | le journal des commits, l'usage de la mémoire |
-| fin de tour | fin de tour | les gardes de fin de tour : un renvoi fait repartir l'agent |
-
-Les variables `env` propres au harnais (`HARNAIS_*`, `ATTENTE_*`, `CLAUDE_MEMOIRE_*`)
-déclarées dans les réglages Claude (machine, projet, local) sont transmises aux
-gardes rejouées. Le verrou des consignes protège aussi `GEMINI.md`, `AGENTS.md`,
-`CLAUDE.local.md` et les dossiers `rules/` contre les agents non gardiens. Gardiens : le
-CTO, et les agents que le poste nomme dans `~/.claude/harnais-gardiens`, un par ligne ;
-seul un gardien écrit cette liste.
-
-La mémoire automatique de Claude Code (l'index, et son dossier) est servie au
-début de session (1.0.7), et `harnais aligne --go` repose la copie d'Antigravity
-à chaque publication là où le paquet y est déjà posé. Les savoir-faire se lisent
-dans `.agents/skills/`, pas dans `.claude/skills/` (mesuré le 25/12/2026).
-
-Sans équivalent, donc pas câblé : le refus de permission, les pages publiées et
-l'ouverture de sessions. La règle « sous-agents au modèle du forfait » se tait
-(elle nomme des modèles Claude). Rien à dire s'écrit par rien : un `{}` avant un
-outil y est lu comme un refus.
-
-**Les droits refusés d'un projet (0.20.2).** Sous Claude Code, c'est l'hôte qui
-applique `permissions.deny` ; Antigravity ne lit pas ces réglages. Mesuré le
-08/12/2026 en session réelle : un agent Gemini lancé dans le dossier d'un agent
-d'équipe a écrit là où ses réglages disaient `Edit(…/code/**)` refusé. Une
-garde propre à cet hôte (`droits`, avant tout outil) relit donc les réglages
-qu'un agent Claude aurait reçus — machine, projet, fichier local — et juge le
-geste :
-
-| Règle écrite | Ce qu'elle refuse ici |
+| | |
 |---|---|
-| `Bash(…)`, `PowerShell(…)` | la commande et chacun de ses morceaux — Antigravity n'a qu'un outil de commande, les deux familles s'y appliquent |
-| `Edit(…)` | tout outil qui écrit un fichier |
-| `Read(…)` | les lectures et la recherche dans ce chemin |
-| un nom d'outil seul | l'outil entier, sous son nom Claude ou celui de l'hôte |
+| `harnais equipe-vue` | l'état de chaque projet et agent ; `--html`, `--json` |
+| `harnais mesure` | versions, renvois par garde, mémoire, savoir-faire, parcours |
+| `harnais leurre` | joue chaque garde sur un cas piégé et un cas légitime |
+| `harnais diagnostic` | ce que le paquet trouve ici, ce qu'il ne trouve pas, et pourquoi |
+| `harnais verifie` | une vérification datée du poste, lisible par une application de suivi |
+| `harnais versions` | la version chargée par chaque agent à sa dernière ouverture |
 
-`permissions.ask` suit le même chemin et sort en demande forcée. Ce que la
-garde ne tient pas est dit à l'agent au début de session, règle par règle : les
-refus qui nomment un outil sans équivalent mesuré ici (outils MCP, web, arbres
-de travail, un sous-agent précis). `allow` et le mode par défaut ne sont pas
-repris : ce sont les modes d'Antigravity qui en décident. Comme chez Claude
-Code, un refus d'écriture ne juge pas ce qu'une commande écrit. Deux écarts
-assumés, du côté du refus : un motif sans barre vaut à toute profondeur, et une
-commande est découpée sans lire ses guillemets. En panne, cette garde laisse
-passer (elle part avant chaque outil). Son prix, mesuré sur un poste Windows :
-environ un tiers de seconde par outil depuis la 0.20.3 (une demi-seconde avant,
-presque toute dans le relais qui lançait Python) — la juger dans le processus
-du traducteur n'y gagne rien (essayé, retiré).
+**Travailler**
 
-Ce qu'Antigravity fait d'un crochet qui se tient mal, mesuré le 07/12/2026 en
-session réelle (`agy` 1.5.18, crochet de projet, avant une écriture) :
-
-| Le crochet… | L'outil… |
+| | |
 |---|---|
-| rend `deny` | est refusé, motif transmis au modèle |
-| sort en erreur (1 ou 2), dépasse son délai, écrit autre chose que du JSON, une décision inconnue, ou la forme de Claude Code | **part quand même** |
-| rend `{}` | est refusé, sans motif |
-| rend `ask` | part sans demande si un accord est en cache ou si le mode accepte |
-| rend `force_ask` | attend le clic, même pour une lecture |
+| `harnais parcours` | l'étape en cours ; `controle` joue sa preuve, `range` archive le fini, `etat --json` pour un tableau de bord |
+| `harnais relis` | la relecture du code par un juge à contexte neuf |
+| `harnais faits` | proposer un fait, le trancher, voir les fiches vides ou froides |
+| `harnais demandes` | ce que l'humain a demandé, mot pour mot |
+| `harnais passation` | le récapitulatif que la conversation suivante recevra |
+| `harnais dis` | un message à un coéquipier : il ouvre un tour chez lui |
+| `harnais note` | une information, lue à son prochain message, sans le réveiller |
+| `harnais ecart` | ce qui change entre deux captures d'écran, dit en texte |
+| `harnais pbi` | un rapport Power BI lu en texte : pages, visuels, mesures, dépendances |
 
-D'où trois règles du traducteur (0.20.1). Une garde qui demande part en
-`force_ask` : sans cela un envoi vers `main` pouvait partir sans clic. Une
-garde qui refuse par son code de sortie est traduite en `deny` écrit, puisque
-le code seul ne refuse rien ici. Et les gardes de l'irréversible — commandes
-(Production, envois), consignes — écrivent un refus quand elles ne peuvent pas
-juger : garde qui plante, qui ne part pas, qui ne finit pas, traducteur en
-panne, Python absent (le lanceur l'écrit lui-même). Leur délai finit avant
-celui que l'hôte laisse au crochet, sinon le refus ne s'écrirait jamais. Les
-autres gardes en panne laissent passer : une panne ne doit pas arrêter un
-agent pour une lecture. Le prix est dit : un défaut dans l'une de ces gardes
-arrête les commandes ou les écritures d'un agent Gemini jusqu'à sa correction.
-Ce qui reste ouvert : un `sh` absent, un Python présent mais qui ne démarre
-pas — rien du paquet ne tourne alors pour l'écrire. Ce tableau vaut pour la
-version mesurée ;
-d'autres mesures publiées, sur des versions plus anciennes, disent l'inverse
-pour le délai et la décision inconnue — à remesurer à chaque montée d'`agy`.
+**Entretenir**
 
-Le manifeste natif (`.antigravity-plugin/plugin.json`, `hooks.json` à la
-racine) est tiré de `hooks/hooks.json` par `harnais antigravity-manifeste
---go` ; un essai refuse un paquet où les deux ne disent pas la même chose.
-Sous Windows les crochets partent par `sh` : Git pour Windows doit être dans
-le chemin, comme pour Claude Code.
+| | |
+|---|---|
+| `harnais mise-a-niveau` | complète un projet `brain/` ; `--atelier` fait le diagnostic de tous |
+| `harnais equipe` | passe un projet en équipe, ou lui ajoute un agent |
+| `harnais demenage` | passe une équipe à « un dossier par agent » |
+| `harnais profil` | donne à un agent en place le profil d'une autre fiche |
+| `harnais outils` | n'ouvre à un agent que les outils de son métier |
+| `harnais savoir-faire` | ce qui sert, ce qui est oublié, ce qui peut partir |
+| `harnais repetitions` | les gestes refaits d'une session à l'autre, à ranger en outil |
+| `harnais curateur` | la mémoire automatique : ce qui sert, ce qui dort |
+| `harnais etat`, `harnais decisions` | archivent l'état trop long, les décisions anciennes |
+| `harnais menage` | les caches à supprimer, les mémoires trop grosses |
+| `harnais sauvegarde` | recopie la mémoire des agents choisis dans un dépôt privé |
+| `harnais bascule` | passe un projet de crochets écrits à la main au paquet |
+| `harnais savoirs` | recopie les savoir-faire là où Antigravity les lit |
 
-## Écrire à un coéquipier sous un autre outil
+### Changer le profil d'un agent (1.4.0)
 
-(1.0.13) Un destinataire Antigravity au repos est réveillé par la voie que HUD
-y réserve (`~/.agent-cockpit/reveil.sock`) : il ne reçoit qu'un dossier et un
-numéro. Sans HUD, le message attend son prochain tour.
+    harnais profil DOSSIER                                 son profil d'aujourd'hui
+    harnais profil DOSSIER --vers qa                       l'aperçu : ajouté, retiré, gardé, à relire
+    harnais profil DOSSIER --vers qa --go --empreinte E    écrire ce que l'aperçu a montré
+    harnais profil DOSSIER --annule --go                   revenir à l'état d'avant, à l'octet
 
-    harnais dis <agent> "<message>"
+Changent : la fiche de métier, ses savoir-faire, ses outils, ses variables, ses
+sous-agents. Ne bougent jamais : la mémoire, le code, les savoir-faire propres à l'agent,
+les phrases de rôle écrites à la main. La fiche est copiée dans `.claude/rules/profil.md`
+et suit sa source : on corrige la fiche, jamais la copie. Refusé sans rien écrire : un
+agent au travail, un aperçu périmé, des réglages illisibles, un passage vers ou depuis le
+profil `expert`.
 
-Depuis le dossier d'un agent d'équipe (1.0.8). Le message attend hors du dépôt
-(`~/.claude/harnais-boite/`) et le paquet le remet au destinataire à son prochain
-message ou à la fin de son tour, sous Claude Code comme sous Antigravity. Un
-destinataire Claude au repos est en plus réveillé par une ligne postée dans sa
-boîte de session ; la forme de cette ligne n'est pas documentée, essayée sur
-Claude Code 2.1.358 : si elle casse, le message attend le tour suivant.
+### Sauvegarder les mémoires
 
-## Informer un agent sans le réveiller
-
-    harnais note "<agent>" "<texte>"
-
-Un message réveille son destinataire pour un tour complet. Une information, elle,
-s'écrit en note : n'importe quel agent où le paquet est inscrit la reçoit à son
-prochain message, une fois, et n'y répond pas. Deux agents du même nom se
-distinguent par leur équipe (`Équipe/Agent`). Dans une équipe, ce qui doit rester
-en trace va au carnet (`↗ agent : quoi`).
-
-## Les savoir-faire sous Antigravity
-
-(1.0.11) Antigravity ne suit ni lien ni dossier hors du projet. Quand il est
-installé, chaque début de session (Claude Code compris) recopie les savoir-faire
-du poste dans `~/.gemini/config/skills` et ceux d'un dossier inscrit dans son
-`.agents/skills`, hors de git. Une copie porte une marque et suit sa source ; ce
-qui n'en porte pas n'est jamais touché. `harnais savoirs <dossier>` le fait à la
-demande.
-
-## Les gardes d'un projet sous Antigravity
-
-(1.0.10) Antigravity ne lit pas `.claude/settings.json`. Le paquet joue les
-gardes que le projet y déclare, avant un outil et à la fin d'un tour. Une garde
-d'avant-outil en panne refuse. Seuls les dossiers inscrits au paquet sont joués :
-un dépôt inconnu ne fait rien exécuter.
-
-## Changer de conversation sans repartir de zéro
-
-    harnais passation "où j'en suis, ce qui reste, ce qui attend l'humain"
-
-(1.0.9) L'agent l'écrit avant de repartir neuf ou de changer d'outil ; sa
-conversation suivante le reçoit à son ouverture, une fois, sous Claude Code
-comme sous Antigravity. Pas à la reprise ni après un compactage : là, rien n'est
-perdu.
-
-## Savoir ce qui tourne vraiment
-
-    harnais equipe-vue --racine ~/Agentic
-
-Pour chaque projet et chaque agent : la forme de la mémoire, le paquet
-**déclaré**, **inscrit**, et **servi** — la trace d'entrée qu'il laisse à chaque
-démarrage, avec la version qui l'a écrite. `--html` pour une page autonome ;
-`--json` (depuis la 0.20.4) pour un programme qui la montre, un tableau de bord
-par exemple : la même lecture, agent par agent, avec ses tâches ouvertes.
+`harnais sauvegarde inventaire` dit ce qui partirait et ce qui reste, avec la raison ;
+`preparer` recopie les agents **nommés** dans un dépôt local ; `envoyer` le pousse vers un
+dépôt privé ; `restaurer` le remet sur un poste. Ne partent jamais : les conversations, le
+code, un fichier de secrets ou qui porte une clé, `brain/local/`. Deux listes, une entrée
+par ligne, règlent le poste : `~/.claude/harnais-sauvegarde-mentions` (ce qu'aucun fichier
+envoyé ne doit contenir ; sans elle, l'envoi est refusé) et
+`~/.claude/harnais-sauvegarde-exclus` (les agents jamais lus).
 
 ## Mettre à jour
 
-Le cache est épinglé par le **numéro de version**, jamais par le contenu :
-publier une correction sans monter le numéro laisse la machine sur l'ancien code,
-et l'outil répond « déjà à jour ». **Monter la version fait partie de la
-correction.** Publier, c'est : monter la version, rejouer les contrôles et
-enregistrer le verdict, étiqueter et pousser, rafraîchir le marché, puis mettre à
-jour l'inscription de chaque projet — rien à compiler. Dans chaque dossier de
-lancement :
+    harnais maj A B          ce qui serait fait pour ces dossiers, sans rien écrire
+    harnais maj A B --go     fait, puis relit le registre pour le prouver
+    harnais aligne --go      en équipe : aligne les agents d'un même dépôt
 
-    claude plugin update harnais@atelier --scope project
+Agents arrêtés : la commande ne sait pas si l'un d'eux travaille. Chacun prend la nouvelle
+version **à son prochain démarrage**. Les nouveautés sont dans
+[`NOUVEAUTES.md`](NOUVEAUTES.md).
 
-Ou, pour un ou plusieurs dossiers d'un coup (1.3.0) :
+Le cache de Claude Code suit le **numéro de version**, jamais le contenu : publier une
+correction sans monter le numéro laisse les postes sur l'ancien code.
 
-    harnais maj A B                  ce qui serait fait, sans rien écrire
-    harnais maj A B --go             fait, après une copie du registre
-    harnais maj A --go --json --voulue X.Y.Z    pour un programme
+## Sous Antigravity
 
-Elle rafraîchit le marché (sauf `--sans-rafraichir`), passe chaque dossier par
-`claude plugin update` dans sa portée, puis **relit le registre** : un dossier n'est
-« fait » que si son inscription porte la version voulue et que le code est là. Chaque
-dossier rend `a_faire`, `fait`, `rien`, `refuse` ou `echec`, avec sa raison ; un échec
-n'arrête pas les suivants. `--voulue` refuse si le marché porte une autre version que
-celle qu'on a montrée. `aussi` nomme les voisins que l'outil a fait monter sans qu'on
-le demande. Un seul écrivain à la fois (verrou du système, `aligne` compris) ; 120 s au
-plus par dossier. Elle ne sait pas si un agent travaille : c'est à qui la lance.
+    agy plugin install <dossier du paquet>
 
-Un agent prend la version **au plus tard à son prochain démarrage**. Une session
-ouverte peut en changer avant (vu le 17/12/2026, déclencheur inconnu) : seule une
-relance le garantit, et `harnais versions` dit la version notée à la dernière
-ouverture de chaque agent.
+Le même paquet garde un agent Gemini : briefing, refus, demandes, fin de tour. Il lui sert
+aussi les consignes, la mémoire automatique et les droits refusés du projet, qu'Antigravity
+ne lit pas seul. Ce qui n'a pas d'équivalent est dit à l'agent au début de session. Le
+détail est dans [`COMMENT-CA-MARCHE.md`](COMMENT-CA-MARCHE.md).
 
-**Une équipe « un dossier par agent »** (`agents/OPS`, `agents/PO`…, un seul
-dépôt) : la commande ne met à jour que le premier dossier ; pour les suivants
-elle répond « déjà à jour » et le registre garde l'ancienne version — un défaut
-de l'outil, pas du paquet. Après la mise à jour du premier, agents arrêtés :
+## Ce que contient le dépôt
 
-    harnais aligne          ce qui serait aligné, sans rien écrire
-    harnais aligne --go     aligne, après une copie du registre
+| | |
+|---|---|
+| `hooks/hooks.json` | les dix-huit déclencheurs ; chacun lance le lanceur, rien d'autre |
+| `bin/harnais` | le lanceur : il trouve Python, ou dit qu'il manque |
+| `py/` | le programme, en Python, bibliothèque standard seule |
+| `skills/` | les compétences : monter un atelier, un projet, une équipe ; les parcours de métier |
+| `criteres-*.md` | les critères des juges, livrés avec le paquet pour que l'agent jugé ne les change pas |
+| `rechutes.md` | l'amorce de la liste de contrôle rejouée avant d'affirmer |
+| `tests/`, `controles/` | les essais (`python3 -m unittest discover tests`) et le banc ([`LISEZMOI.md`](controles/LISEZMOI.md)) |
 
-L'inscription de portée `user`, qui sert tout dossier non inscrit et qu'aucune
-mise à jour de projet ne touche, suit la plus récente. Sinon, seules les
-inscriptions qui partagent leur dépôt avec une plus récente sont touchées, et seulement si le code de celle-ci est en cache.
+L'état du paquet (témoins, journaux, listes) vit dans le dossier de données que Claude Code
+lui donne : une mise à jour remplace le code, jamais ce qui a été appris.
 
-## Les deux variables qui décident de tout
-
-- **`CLAUDE_PLUGIN_ROOT`** — où le code est posé. Chemin **absolu**, ce qui
-  ferme le piège du chemin relatif : sur un clone Windows, un lien symbolique
-  devient un fichier texte et les hooks disparaissent sans bruit.
-- **`CLAUDE_PLUGIN_DATA`** — un dossier qui **survit aux mises à jour**. Les
-  témoins, le journal des blocages et la liste des rechutes y vivent : le code
-  se remplace, pas ce qu'il a appris. Le code Python compilé (`pycache/`) y va
-  aussi : le paquet reste tel que livré.
-
-## Pas de repli
-
-Chaque déclencheur vérifie que le lanceur existe, et le lanceur vérifie qu'il
-trouve un Python. Sinon, il n'y a pas de version de secours : il le dit, avec le
-remède, et le garde de commit **refuse** la commande plutôt que de la laisser
-passer sans contrôle.
-
-## Essayer sans rien installer
-
-    claude --plugin-dir ~/Agentic/claude-harnais
-
-Le drapeau charge le paquet depuis ce dépôt, pour cette session seulement.
+Pour l'essayer sans rien installer : `claude --plugin-dir <dossier du dépôt>`.
 
 ## Licence
 
-Le harnais est un logiciel libre, distribué sous la licence GNU Affero General Public License,
-version 3 (AGPL-3.0) : voir [LICENSE](LICENSE). Copyright © 2026 PetitPelican.
-
-Tu peux l'utiliser, l'étudier, le modifier et le redistribuer. Une version modifiée,
-qu'elle soit distribuée ou servie à d'autres par le réseau, doit publier son code
-sous la même licence.
+Logiciel libre, sous licence GNU Affero General Public License, version 3 (AGPL-3.0) : voir
+[LICENSE](LICENSE). Copyright © 2026 PetitPelican. Une version modifiée, distribuée ou
+servie à d'autres par le réseau, doit publier son code sous la même licence.

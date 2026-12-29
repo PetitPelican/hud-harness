@@ -2,8 +2,6 @@
 """LES TROIS NATURES DE LA MÉMOIRE — fait, croyance, expérience — et TOUS les
 poids qui la font vivre, réunis à un seul endroit.
 
-Port de `harnais/src/nature.rs` (Rust, 0.12.8).
-
 Décidé par le commanditaire le 11/09/2026 (construire les 3 natures) après que le
 CTO a mesuré qu'on n'avait pris à un modèle externe que la moitié de ses idées : la
 confiance qui bouge avec les résultats, pas les natures qui vieillissent chacune
@@ -81,14 +79,7 @@ _PENTES = {Nature.Fait: 1.0, Nature.Croyance: 0.5, Nature.Experience: 1.5}
 
 
 def _sansaccents(s):
-    try:
-        from carnet import sansaccents
-    except ImportError:
-        # `carnet` est écrit en parallèle (même nom que le Rust : `sansaccents`).
-        # Repli identique à sa définition — À RETIRER quand `py/carnet.py` existe.
-        import unicodedata
-        return "".join(c for c in unicodedata.normalize("NFD", s.lower())
-                       if not unicodedata.combining(c))
+    from carnet import sansaccents
     return sansaccents(s)
 
 
@@ -117,7 +108,6 @@ def lis(mot_):
     return None
 
 
-# `Nature::lis(..)`, `n.mot()` et `n.pente()` du Rust : mêmes noms, appelés sur la classe.
 Nature.lis = staticmethod(lis)
 Nature.mot = staticmethod(mot)
 Nature.pente = staticmethod(pente)

@@ -1,7 +1,6 @@
 # -*- coding: utf-8 -*-
-"""Essais de `py/memoire.py` — port de `mod essais` de `harnais/src/memoire.rs`.
+"""Essais de `py/memoire.py` : la forme d'un projet, et ses chemins.
 
-Un test Python par `#[test]` du Rust (18), mêmes cas, mêmes assertions.
 Lancer : python3 -m unittest discover -s tests -p "test_memoire.py"
 """
 import os
@@ -13,8 +12,7 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "py"))
 import memoire  # noqa: E402
-from memoire import (Forme, resous, racine_depot, base, base_projet, pour_agent,  # noqa: E402
-                     pour_projet, lot, NOM, BRAIN)
+from memoire import Forme, resous, racine_depot, lot, BRAIN  # noqa: E402
 
 
 def mkdirs(*morceaux):
@@ -33,36 +31,20 @@ class Essais(unittest.TestCase):
         subprocess.run(["git", "init", "-q"], cwd=d, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         return d
 
-    # LE PRÉFIXE DE L'ESPRIT SUIT LA FORME, dans les trois formes.
-    #
-    # `mind_guard` composait ce chemin à la main. Sur un arbre migré le nom
-    # composé ne désignait plus rien, et le contrôle de lisibilité laissait
-    # passer un `state.md` sans en-tête. Ce test épingle les trois formes
-    # ensemble : c'est leur DIVERGENCE qui est le sujet, pas l'une d'elles.
+    # LE PRÉFIXE DE L'ESPRIT VIENT DU RÉSOLVEUR : composé à la main par le garde
+    # de commit, il ne désignait plus rien, et un état sans en-tête passait.
     def test_le_prefixe_de_l_esprit_suit_la_forme(self):
         d = self.bac("pfx-mind")
         subprocess.run(["git", "init", "-q", "-b", "main"], cwd=d,
                        stdout=subprocess.PIPE, stderr=subprocess.PIPE)
 
-        # v1 · en place
-        mkdirs(d, ".fact")
-        mkdirs(d, ".mind")
-        self.assertEqual(resous(d).prefixe_mind, ".mind/")
-
-        # v2 · LE CERVEAU, ET L'ANCIEN A DISPARU. Les laisser cohabiter rend
-        # `Ambigue` — c'est le but de cette forme, et la migration retire
-        # l'ancien dans le même geste. Une première version de ce test créait
-        # les deux et attendait `Brain` : elle épinglait un arbre qui ne peut
-        # pas exister après migration.
-        shutil.rmtree(os.path.join(d, ".fact"))
-        shutil.rmtree(os.path.join(d, ".mind"))
         mkdirs(d, "brain/fact")
         mkdirs(d, "brain/mind")
         r = resous(d)
         self.assertEqual(r.prefixe_mind, "brain/mind/")
         self.assertEqual(r.prefixe_fact, "brain/fact/")
 
-        # v2 · le cerveau, à plusieurs — l'esprit porte le nom de l'agent
+        # à plusieurs — l'esprit porte le nom de l'agent
         a = os.path.join(d, "agents/ios")
         mkdirs(a, ".claude")
         mkdirs(d, "brain/mind/ios")
@@ -75,37 +57,56 @@ class Essais(unittest.TestCase):
         d = self.bac("hors")
         # TÉMOIN NÉGATIF : sans dépôt, aucune résolution ne doit inventer un chemin.
         self.assertIsNone(racine_depot(d))
-        self.assertIsNone(base(d))
-        self.assertEqual(pour_agent(d), (None, None))
         self.assertEqual(lot(d), "")
 
-    def test_un_projet_sans_dossier_memoire_ne_bouge_pas(self):
-        d = self.bac("enplace")
-        mkdirs(d, ".fact")
-        # Pas de `memoire/` : la réponse est « résous comme avant », pas une erreur.
-        self.assertIsNone(base_projet(d))
-        self.assertEqual(pour_projet(d), (None, None))
+    # ── L'ANCIENNE ORGANISATION : reconnue, nommée, jamais servie ─────────
 
-    def test_un_projet_deporte_rend_ses_deux_maisons(self):
-        d = self.bac("deporte")
-        for s in [".fact", ".mind", "agents/Team PO/.mind", "agents/QA/.mind"]:
-            mkdirs(d, NOM, s)
-        fact, etats = pour_projet(d)
-        self.assertEqual(fact, os.path.join(d, NOM, ".fact"))
-        e = etats
-        # Deux agents, classés — et le `.mind` racine EST ignoré quand des
-        # agents existent : c'est la règle de la version Python.
-        self.assertEqual(len(e), 2)
-        self.assertEqual(e[0][0], "QA")
-        self.assertEqual(e[1][0], "Team PO")
+    ANCIENS = [(".fact", ".fact"), ("memoire/.fact", "memoire"), ("memoire/.mind", "memoire"),
+               ("memoire/agents/QA/.mind", "memoire")]
 
-    def test_mono_agent_retombe_sur_le_mind_racine(self):
-        d = self.bac("mono")
-        mkdirs(d, NOM, ".mind")
-        _, etats = pour_projet(d)
-        e = etats
-        self.assertEqual(len(e), 1)
-        self.assertIsNone(e[0][0], "aucun nom : c'est le projet lui-même")
+    def ancien(self, *dossiers):
+        d = self.depot("ancien")
+        for s in dossiers:
+            mkdirs(d, s)
+        return d
+
+    def test_chaque_ancienne_forme_est_reconnue_et_rien_n_en_est_servi(self):
+        for pose, vu in self.ANCIENS:
+            r = resous(self.ancien(pose))
+            self.assertEqual(r.forme, Forme.Ancienne, pose)
+            self.assertEqual(os.path.basename(r.projet), vu, pose)
+            self.assertIsNone(r.fact, pose)
+            self.assertIsNone(r.workspace_prevu(), pose)
+            self.assertFalse(memoire.a_des_faits(r.forme))
+
+    def test_un_etat_seul_est_une_ancienne_forme_un_dossier_vide_non(self):
+        d = self.ancien(".mind")
+        self.assertEqual(resous(d).forme, Forme.SansMemoire, "TÉMOIN : un `.mind/` vide ne dit rien")
+        with open(os.path.join(d, ".mind", "state.md"), "w") as h:
+            h.write("x")
+        self.assertEqual(resous(d).forme, Forme.Ancienne)
+
+    def test_un_dossier_memoire_quelconque_n_est_pas_l_ancienne_forme(self):
+        self.assertEqual(resous(self.ancien("memoire/notes")).forme, Forme.SansMemoire)
+
+    def test_l_ancienne_forme_se_reconnait_depuis_un_dossier_d_agent(self):
+        d = self.ancien(".fact", "agents/QA")
+        r = resous(os.path.join(d, "agents", "QA"))
+        self.assertEqual((r.forme, r.projet, r.lot),
+                         (Forme.Ancienne, os.path.join(d, ".fact"), "agents/QA"))
+
+    def test_le_message_nomme_le_dossier_et_la_marche_a_suivre(self):
+        m = "\n".join(memoire.message_ancienne(resous(self.ancien("memoire/.fact"))))
+        self.assertIn("`memoire/`", m)
+        self.assertIn("-b v%s " % memoire.VERSION_QUI_CONVERTIT, m)
+        self.assertIn("mise-a-niveau", m)
+        self.assertIn("--apply --agents-arretes", m, "la 1.3.2 refuse sans ce mot")
+        d = self.ancien(".mind")
+        with open(os.path.join(d, ".mind", "state.md"), "w") as h:
+            h.write("x")
+        m = "\n".join(memoire.message_ancienne(resous(d)))
+        self.assertIn("git mv '.mind' 'brain/mind'", m)
+        self.assertNotIn("git clone", m, "sans faits, un déplacement suffit")
 
     # ── `resous()` : la forme est une VALEUR ──────────────────────────────
     #
@@ -133,73 +134,20 @@ class Essais(unittest.TestCase):
         self.assertIsNone(r.base_des_prefixes())
         # TÉMOIN : le même dossier avec des faits change de forme, et sa base
         # des préfixes est l'arbre — pas `None` pour tout le monde.
-        mkdirs(d, ".fact")
+        mkdirs(d, "brain/fact")
         r = resous(d)
-        self.assertEqual(r.forme, Forme.EnPlace)
+        self.assertEqual(r.forme, Forme.Brain)
         self.assertEqual(r.base_des_prefixes(), r.arbre)
         self.assertIsNotNone(r.base_des_prefixes())
 
-    def test_resous_en_place_rend_des_chemins_et_un_prefixe(self):
-        d = self.depot("r-enplace")
-        mkdirs(d, ".fact")
-        r = resous(d)
-        self.assertEqual(r.forme, Forme.EnPlace)
-        self.assertEqual(r.fact, os.path.join(d, ".fact"))
-        self.assertEqual(r.mind, os.path.join(d, ".mind"))
-        # Le préfixe est ce que `git diff --cached` rend, barre finale comprise.
-        self.assertEqual(r.prefixe_fact, ".fact/")
-        self.assertTrue(memoire.a_des_faits(r.forme))
-
-    def test_resous_en_place_depuis_un_agent_porte_le_lot(self):
-        d = self.depot("r-agent")
-        mkdirs(d, ".fact")
-        a = os.path.join(d, "agents", "QA")
-        mkdirs(a)
-        r = resous(a)
-        self.assertEqual(r.forme, Forme.EnPlace)
-        self.assertEqual(r.lot, "agents/QA")
-        # Les faits sont au PROJET, l'état est à l'AGENT — c'est toute la règle.
-        self.assertEqual(r.fact, os.path.join(d, ".fact"))
-        self.assertEqual(os.path.normpath(r.mind), os.path.normpath(os.path.join(d, "agents/QA/.mind")))
-        self.assertEqual(r.prefixe_fact, ".fact/")
-
-    def test_resous_deportee_vise_le_depot_de_memoire(self):
-        d = self.depot("r-deporte")
-        mkdirs(d, NOM, ".fact")
-        r = resous(d)
-        self.assertEqual(r.forme, Forme.Deportee)
-        self.assertEqual(r.fact, os.path.join(d, NOM, ".fact"))
-        # DÉPORTÉE : le préfixe est NU. Les chemins que la garde compare
-        # viennent du dépôt de mémoire, où le lot n'existe pas.
-        self.assertEqual(r.prefixe_fact, ".fact/")
-        self.assertEqual(r.prefixe_projet, "")
-        self.assertTrue(memoire.a_des_faits(r.forme))
-
-    def test_dans_la_v1_le_deporte_gagne_et_ce_n_est_pas_une_ambiguite(self):
-        d = self.depot("r-v1-deux")
-        mkdirs(d, ".fact")
-        mkdirs(d, NOM, ".fact")
-        r = resous(d)
-        # LE DÉPORT NE SUPPRIME PAS L'ANCIEN DOSSIER : les deux cohabitent
-        # légitimement, et la règle « le déporté gagne » est établie depuis le
-        # 08/09. J'ai élargi l'ambiguïté à ce cas, et le contrôle différentiel
-        # l'a dit dans la minute — deux briefings ont cessé de trouver leurs
-        # faits. Un garde trop large casse ce qu'il devait protéger.
-        self.assertEqual(r.forme, Forme.Deportee)
-        self.assertEqual(r.fact, os.path.join(d, NOM, ".fact"))
-
     def test_resous_sans_faits_ne_pretend_pas_en_avoir(self):
         d = self.depot("r-avant")
-        # Ni `.fact/` ni `memoire/` : la forme d'AVANT la migration.
         r = resous(d)
         self.assertIsNone(r.fact)
-        # TÉMOIN : c'est ici que se jouait le piège du `cap:`. Un projet sans
-        # faits ne doit pas être annoncé comme en ayant, sinon la garde de
-        # commit lui réclame le mauvais contrat d'en-tête.
         self.assertFalse(memoire.a_des_faits(r.forme))
         # Mais le chemin de l'état est rendu quand même : l'appelant doit
         # pouvoir dire « cherché ici, absent », jamais rester muet.
-        self.assertEqual(r.mind, os.path.join(d, ".mind"))
+        self.assertEqual(r.mind, os.path.join(d, "brain", "mind"))
 
     # ── v2 · le cerveau ──────────────────────────────────────────────────
 
@@ -226,22 +174,13 @@ class Essais(unittest.TestCase):
     # carnet était créé à la racine et cherché dans le cerveau — il naissait
     # invisible, sans un mot.
     #
-    # Le témoin porte les deux sens : chaque forme rend SON emplacement, et
-    # aucune ne rend celui d'une autre. Une fonction qui répondrait `equipe`
-    # à tout passerait le seul cas `en-place`.
     def test_le_carnet_nait_la_ou_on_le_cherche(self):
-        d = self.depot("r-ws")
-        # en place : le carnet est à la racine du dépôt de code
-        mkdirs(d, ".fact")
-        self.assertEqual(resous(d).workspace_prevu(), os.path.join(d, "equipe"))
-
-        # cerveau : le carnet est DANS le cerveau, pas à côté
+        # le carnet est DANS le cerveau, pas à côté
         b = self.depot("r-ws-brain")
         mkdirs(b, BRAIN, "fact")
         vu = resous(b).workspace_prevu()
         self.assertTrue(os.path.normpath(vu).endswith(os.path.normpath("brain/workspace")),
                         "cerveau : rendu %r" % (vu,))
-        self.assertFalse(vu.endswith("equipe"), "cerveau : rend l'emplacement d'en-place")
 
         # AMBIGUË : deux arbres, aucun choix. Créer ici, c'est créer un carnet
         # que l'autre arbre ne verra jamais.
@@ -265,11 +204,11 @@ class Essais(unittest.TestCase):
     # de la chaîne sous Windows.
     def test_la_racine_et_l_arbre_s_ecrivent_pareil(self):
         d = self.depot("r-orthographe")
-        mkdirs(d, ".fact")
+        mkdirs(d, "brain/fact")
         r = resous(d)
         self.assertEqual(r.racine, r.arbre, "deux orthographes du même dossier")
         # Et le carnet se compose sur cette orthographe-là, pas sur une autre.
-        self.assertEqual(r.workspace_prevu(), os.path.join(d, "equipe"))
+        self.assertEqual(r.workspace_prevu(), os.path.join(d, "brain", "workspace"))
 
     def test_resous_v2_multi_un_esprit_par_agent(self):
         d = self.depot("r-brain-multi")
@@ -286,18 +225,14 @@ class Essais(unittest.TestCase):
         self.assertEqual(r.fact, os.path.join(d, BRAIN, "fact"))
         self.assertEqual(r.workspace, os.path.join(d, BRAIN, "workspace"))
 
-    def test_resous_refuse_de_choisir_entre_les_trois_arbres(self):
-        # TROIS combinaisons, et aucune ne doit rendre un arbre. C'est l'état
-        # qu'une migration interrompue laisse : servir l'un des deux servirait
-        # l'état d'hier, sans un mot.
-        # L'ANCIEN CONTRE LE NEUF, et seulement ça. `.fact` + `memoire` est
-        # une cohabitation de v1, pas une migration à moitié faite.
-        for (a, b) in [(".fact", BRAIN), (NOM, BRAIN)]:
-            d = self.depot("r-3arbres-%s-%s" % (a.lstrip("."), b))
-            mkdirs(d, a)
-            mkdirs(d, b)
+    def test_resous_refuse_de_choisir_entre_l_ancien_et_le_neuf(self):
+        # L'état qu'une conversion interrompue laisse : servir l'un des deux
+        # servirait l'état d'hier, sans un mot.
+        for a, vu in self.ANCIENS:
+            d = self.ancien(a, BRAIN)
             r = resous(d)
-            self.assertEqual(r.forme, Forme.Ambigue, "%s + %s devait être ambigu" % (a, b))
+            self.assertEqual(r.forme, Forme.Ambigue, "%s + brain devait être ambigu" % a)
+            self.assertEqual(os.path.basename(r.projet), vu)
             # ET RIEN N'EST RENDU. Un chemin rendu serait lu.
             self.assertIsNone(r.fact)
             self.assertIsNone(r.mind)

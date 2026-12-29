@@ -34,7 +34,6 @@ def _trop_vieux(sous):
 TABLE = {
     "garde-commande": ("garde_commande", "main", "stdin-code"),
     "usage":         ("usage", "main", "stdin"),
-    "refus-auto":    ("refus_auto", "main", "stdin"),
     "journal":       ("journal", "main", "stdin"),
     "attente":       ("attente", "main", "stdin"),
     "briefing":      ("briefing", "main", "stdin"),
@@ -60,9 +59,7 @@ TABLE = {
     "droits":        ("droits", "main", "stdin"),
     "carnet":        ("carnet", "main", "args"),
     "equipe-amorce": ("carnet", "amorce_cli", "code"),
-    "memoire":       ("memoire", "main", "args"),
     "resolution":    ("memoire", "resolution_json", "code"),
-    "todo-blocs":    ("attente", "todo_blocs", "code"),
     "parcours":      ("parcours", "main", "code"),
     "curateur":      ("curateur", "main", "code"),
     "relecture":     ("relecture", "main", "args"),
@@ -78,7 +75,6 @@ TABLE = {
     "passation":     ("boite", "passation", "code"),
     "savoirs":       ("savoirs", "main", "code"),
     "crochets-projet": ("projet_crochets", "main", "stdin"),
-    "brain-migre":   ("migration", "main", "code"),
     "mise-a-niveau": ("niveau", "main", "code"),
     "demenage":      ("demenage", "main", "code"),
     "bascule":       ("bascule", "main", "code"),
@@ -96,6 +92,7 @@ TABLE = {
     "aligne":        ("aligne", "main", "code"),
     "maj":           ("maj", "main", "code"),
     "outils":        ("outils", "main", "code"),
+    "profil":        ("profil", "main", "code"),
     "repetitions":   ("repetitions", "main", "code"),
     "ecart":         ("ecart", "main", "code"),
     "pbi":           ("pbi", "main", "code"),
@@ -108,8 +105,8 @@ POSER LE HARNAIS SUR UN PROJET — le seul geste à connaître pour démarrer :
   adopte       pose la mémoire du projet et branche le paquet.
                `--go` pour écrire · `--equipe A,B,C [--modeles ops,po,qa] [--code D]` :
                une équipe neuve, un dossier par agent
-  brain-migre  déplace une mémoire de l'ancienne organisation vers `brain/`
-  mise-a-niveau  amène un projet, mono ou équipe, à la forme actuelle — `--atelier` pour tous
+  mise-a-niveau  complète un projet, seul ou en équipe : ce qui manque se pose, rien ne bouge —
+               `--atelier` fait le diagnostic de tous
   demenage     passe une équipe `brain/` à « un dossier par agent » (code et mémoire)
                à blanc par défaut · `--apply --agents-arretes`
   dis          un message à un coéquipier : `dis <agent> "<message>"`
@@ -145,12 +142,13 @@ POSER LE HARNAIS SUR UN PROJET — le seul geste à connaître pour démarrer :
   curateur     la mémoire auto de ce projet : ce qui sert, ce qui dort,
                ce qu'un résultat a démenti · `--appliquer` pour ranger
   resolution   où vit la mémoire de ce dossier (JSON complet)
-  memoire      la même, restreinte — sert à comparer deux versions
   bascule      bascule un projet d'un canal de hooks à l'autre
   maj          A B… le paquet à la version du marché pour ces dossiers, chacun relu après ·
                à blanc par défaut · `--go` · `--json` · `--voulue X.Y.Z` · `--sans-rafraichir` (1.3.0)
   aligne       les agents d'un même dépôt que `claude plugin update` laisse sur l'ancienne
                version, alignés dans le registre · à blanc par défaut · `--go` (0.19.19)
+  profil       donner à un agent en place le profil d'une autre fiche : `--vers qa` montre,
+               `--go --empreinte E` écrit, `--annule` revient · `--json` (1.4.0)
   outils       les outils de l'agent d'après sa fiche de profil : la fiche nomme des types,
                le projet nomme l'outil précis (`.claude/outils.json`), le paquet refuse le
                reste · à blanc par défaut · `--go` · `--types` (0.19.27)
@@ -173,7 +171,6 @@ POSER LE HARNAIS SUR UN PROJET — le seul geste à connaître pour démarrer :
 
 APPELÉES PAR LE HARNAIS (chacune lit sa charge JSON sur l'entrée standard) :
   usage        PostToolUse/Read — note qu'une note de mémoire a servi ; dit la péremption d'un fait ouvert
-  refus-auto   PermissionDenied — note qu'un geste a été refusé par le mode auto
   journal      PostToolUse/Bash — écrit ce qui a été commité
   attente   Stop — ce qui attend le commanditaire, et les gardes
   briefing  SessionStart/UserPromptSubmit — le briefing d'entrée
@@ -215,7 +212,6 @@ APPELÉES PAR LE HARNAIS (chacune lit sa charge JSON sur l'entrée standard) :
   relis        [--base REF] [-- CHEMIN…] — relecture du code à contexte neuf : le contrôle
                de l'étape « Contre-expertise » des parcours de code (0 = CONFIRME)
   diagnostic   ce que je trouve, ce que je ne trouve pas, et par quel shell
-  todo-blocs   les blocs du todo tels que la fin de tour les lit (JSON)
   parcours     [range [TODO] [--go] | etat [DOSSIER] [--json]] — l'étape en cours du parcours de la todo ; `range` sort
                les tâches faites et un parcours fini vers todo-fait.md (à blanc par défaut)
 """

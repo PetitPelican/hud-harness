@@ -137,7 +137,7 @@ Deux conséquences observées en usage, et aucune n'est théorique :
   Les répertoires de travail séparés règlent le `git` ; ils ne règlent **pas**
   le partage d'un périmètre.
 
-D'où `brain/fact/roles.md` (`.fact/roles.md` dans l'organisation d'avant), posé par `/agentic-agents` au découpage. Il répond au
+D'où `brain/fact/roles.md`, posé par `/agentic-agents` au découpage. Il répond au
 test des faits — *cette phrase resterait-elle vraie pour un autre agent ?* —
 et il porte trois choses :
 

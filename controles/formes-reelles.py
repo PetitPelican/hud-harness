@@ -1,28 +1,22 @@
 #!/usr/bin/env python3
 """LA FORME DES PROJETS VIVANTS — et surtout, aucun ne doit être à cheval.
 
-POURQUOI CE CONTRÔLE EXISTE. Le déménagement vers `brain/` est PROGRESSIF : au
-10/09/2026, sept projets sont passés et deux restent en v1. Une flotte mixte
-n'est pas un défaut, c'est l'état normal d'une migration — donc on ne peut pas
-juger sur « tout le monde est-il en v2 ».
+CE QUI SE JUGE :
 
-Ce qui SE JUGE, c'est l'état qu'aucun projet ne doit atteindre :
+  ① AMBIGU — l'ancienne organisation et `brain/` coexistent : le harnais refuse
+     de choisir et ne sert aucune mémoire.
+  ② RÉSIDU — un projet en `brain/` qui porte encore un ancien dossier, vide ou
+     sans faits. Le résolveur ne le dit pas ambigu ; il se signale ici.
 
-  ① AMBIGU — l'ancien arbre et le neuf coexistent. Le résolveur le nomme, et
-     refuse alors de choisir : le briefing se tait, la serrure des faits perd
-     son préfixe, et rien n'a l'air cassé. C'est l'état qu'une migration
-     interrompue laisse derrière elle.
-  ② RÉSIDU — un projet en `brain/` qui porte encore un `.fact/` ou un `.mind/`
-     sur le disque. Le résolveur ne le verrait PAS comme ambigu si le résidu
-     est vide, et deux mémoires cohabiteraient, l'une lue, l'autre écrite.
-
-CE QU'IL NE JUGE PAS : qu'un projet soit encore en v1. Ça se compte, ça ne se
-refuse pas.
+CE QUI SE COMPTE SANS SE REFUSER : un projet entier resté sur l'ancienne
+organisation. Le harnais ne le lit plus et le lui dit ; le convertir appartient au
+projet.
 
 IL EST EN LECTURE SEULE. On peut le lancer n'importe quand.
 """
 import json, pathlib, subprocess, sys
 import os
+from concurrent.futures import ThreadPoolExecutor
 
 HOME = pathlib.Path.home()
 
@@ -55,8 +49,13 @@ G, J, R, D, B, X = "\033[32m", "\033[33m", "\033[31m", "\033[2m", "\033[1m", "\0
 
 
 def resolution(p):
-    r = subprocess.run(APPEL + ["resolution", str(p)],
-                       capture_output=True, text=True, timeout=10)
+    # Une minute : sur un poste chargé, lancer un programme prend plusieurs
+    # secondes (6,6 s mesurées). Au-delà, le projet se dit sans réponse.
+    try:
+        r = subprocess.run(APPEL + ["resolution", str(p)],
+                           capture_output=True, text=True, timeout=60)
+    except subprocess.TimeoutExpired:
+        return None
     if r.returncode != 0 or not r.stdout.strip():
         return None
     return json.loads(r.stdout)
@@ -132,8 +131,9 @@ def main():
     comptes, ecarts = {}, []
     print("\n  %sLA FORME DES PROJETS VIVANTS%s  —  %d examiné(s)\n"
           % (B, X, len(projets)))
-    for p in projets:
-        f, maux = juge(p)
+    with ThreadPoolExecutor(4) as ex:
+        juges = list(ex.map(juge, projets))
+    for p, (f, maux) in zip(projets, juges):
         comptes[f] = comptes.get(f, 0) + 1
         coul = G if f == "brain" else (R if maux else (D if f in ("hors-depot", "sans-memoire") else J))
         print("  %s%-11s%s %s" % (coul, f, X, p.name))
@@ -146,9 +146,9 @@ def main():
         print("\n  %s%d projet(s) dans un état qu'aucun ne doit atteindre%s"
               % (R, len(ecarts), X))
         return 1
-    v1 = comptes.get("en-place", 0) + comptes.get("deportee", 0)
+    anciens = comptes.get("ancienne", 0)
     print("  %s✓%s aucun projet à cheval%s" % (G, X,
-          (" — %d encore sur l'ancien arbre, ce n'est pas un défaut" % v1) if v1 else ""))
+          (" — %d resté(s) sur l'ancienne organisation, plus lu(s)" % anciens) if anciens else ""))
     return 0
 
 

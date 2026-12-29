@@ -632,7 +632,7 @@ NOM = "harnais"
 # Ce que seul cet hôte demande. Les droits refusés d'un projet : Claude Code les
 # applique lui-même, Antigravity ne les lit pas — la garde part avant tout outil.
 PROPRES = {"PreToolUse": [{"matcher": "*", "hooks": [
-    {"type": "command", "command": "sh ./bin/harnais droits", "timeout": 30}]},
+    {"type": "command", "command": "sh ./bin/harnais droits", "timeout": 60}]},
     {"matcher": "*", "hooks": [
         {"type": "command", "command": "sh ./bin/harnais crochets-projet", "timeout": 60}]}],
     # Ni les gardes déclarées par le projet lui-même (`projet_crochets`).

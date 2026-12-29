@@ -1,6 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Cas limites de `relecture.py` ; chaque attendu a été relevé sur le Rust 0.12.8
-(`harnais relecture` avec un faux `claude` dans `$HOME/.local/bin`, et des `.compteur` écrits à la main)."""
+"""Cas limites de `relecture.py`, joués avec un faux `claude` et des `.compteur` écrits à la main."""
 import os
 import shutil
 import sys
@@ -49,13 +48,13 @@ class Compteur(unittest.TestCase):
         return relecture.compteur_jour(d)[1]
 
     def test_le_compte_du_jour_tient_dans_64_bits_non_signes(self):
-        """`parse::<u64>` : 2^64 - 1 passe, 2^64 déborde et vaut zéro (Rust : 18446744073709551616
+        """`parse::<u64>` : 2^64 - 1 passe, 2^64 déborde et vaut zéro (18446744073709551616
         → la relecture a lieu ; 18446744073709551615 → « plafond journalier atteint »)."""
         self.assertEqual(self.lis("18446744073709551615"), 2 ** 64 - 1)
         self.assertEqual(self.lis("18446744073709551616"), 0)
         self.assertEqual(self.lis("99999999999999999999999"), 0)
 
-    def test_le_compte_du_jour_lit_les_formes_que_lit_le_rust(self):
+    def test_le_compte_du_jour_lit_toutes_ses_formes(self):
         self.assertEqual(self.lis("11"), 11)
         self.assertEqual(self.lis("+3"), 3)
         self.assertEqual(self.lis("-3"), 0, "un signe moins n'est pas un u64")

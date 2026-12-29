@@ -1,7 +1,5 @@
 # -*- coding: utf-8 -*-
-"""`harnais/src/menage.rs` n'a AUCUN `#[test]` (0 test Rust) : il est jugé par
-`controles/menage.sh` et par comparaison à l'oracle. Les 3 essais ci-dessous sont
-des AJOUTS DU PORTAGE, sans équivalent Rust — à retirer si le compte doit égaler 0."""
+"""Les essais de `harnais menage` ; `controles/menage.sh` le joue de bout en bout."""
 import contextlib
 import io
 import os
@@ -45,7 +43,7 @@ class Essais(unittest.TestCase):
 
     def test_la_plus_ancienne_date_se_trie_comme_du_texte(self):
         d = self.dossier()
-        os.makedirs(os.path.join(d, ".fact"))
+        os.makedirs(os.path.join(d, "brain", "fact"))
         os.makedirs(os.path.join(d, "docs"))
         with open(os.path.join(d, "docs/long.md"), "w") as h:
             h.write("2026-03-04\n12/05/2026\n" + "x\n" * 600)
@@ -68,7 +66,7 @@ class Essais(unittest.TestCase):
         _, sortie = lance(["--projet", d])
         self.assertNotIn("docs/journal.md", sortie)
 
-    def test_lignes_comme_str_lines_de_rust(self):
+    def test_les_lignes_se_coupent_au_seul_saut_de_ligne(self):
         self.assertEqual(menage.lignes("a\r\nb\n"), ["a", "b"])
         self.assertEqual(menage.lignes("a b\n"), ["a b"])
 

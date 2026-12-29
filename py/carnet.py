@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """LE CARNET D'ÉQUIPE — l'espace commun d'un projet multi-agents.
 
-Port de `harnais/src/carnet.rs` (0.12.8). Ce n'est pas un hook : c'est le module
+Ce n'est pas un hook : c'est le module
 que le briefing et la fin de tour importent.
 
 MESURÉ le 08/09/2026 sur une équipe : trois agents, trois copies physiques du
@@ -25,11 +25,9 @@ CE QUI EN DÉCIDE LA FORME, ET QU'ON NE CHANGE PAS SANS TOUT CASSER :
 
 **fail-open partout** : toute erreur rend une valeur vide, jamais une exception.
 
-DEUX PIÈGES DU PORTAGE, ET ILS SONT SILENCIEUX. `round()` de Python arrondit
-**au pair le plus proche**, pas au supérieur : `format!("{:.1}")` de Rust
-fait la même chose, `f64::round` non. Et `json.dumps` garde **l'ordre
-d'insertion** des clés : sans le drapeau `preserve_order`, les deux versions
-écriraient le même document dans un ordre différent.
+DEUX PIÈGES SILENCIEUX. `round()` de Python arrondit
+**au pair le plus proche**, pas au supérieur. Et `json.dumps` garde **l'ordre
+d'insertion** des clés : le document écrit en dépend.
 
 Les modules `nature` et `memoire` s'importent DANS les fonctions : `nature`
 reprend `sansaccents` d'ici, et un import en tête fermerait la boucle.
@@ -48,7 +46,7 @@ PLAFOND = 99.0
 # saisi à la main. Ne pas retirer cette borne.
 MOUVEMENTS_AVANT_AFFICHAGE = 2
 
-# Les blancs de Rust (`char::is_whitespace`, `\s` du crate `regex`) — pas ceux de
+# Les blancs d'Unicode (White_Space) — pas ceux de
 # Python, qui y ajoutent \x1c-\x1f.
 BLANCS = ("\t\n\x0b\x0c\r \x85\xa0       "
           "         　")
@@ -157,12 +155,8 @@ def espace(depart, creer):
         return None
     # LA FORME DÉCIDE, ET ELLE EST DÉCIDÉE UNE SEULE FOIS — dans le résolveur.
     #
-    # Ces deux lignes portaient leur propre règle : `memoire/equipe` si le
-    # dossier existait, `equipe` sinon. Elle ignorait le cerveau. Mesuré le
-    # 10/09/2026 par l'audit : sur un projet en `brain/`, `equipe-amorce`
-    # créait le carnet à la racine pendant que le résolveur le cherchait dans
-    # `brain/workspace/`. Le carnet naissait donc INVISIBLE — créé pour de bon,
-    # lu par personne, et rien dans la sortie ne le laissait deviner.
+    # Ces deux lignes portaient leur propre règle, qui ignorait le cerveau : le
+    # carnet naissait INVISIBLE, créé pour de bon et lu par personne (10/09/2026).
     e = memoire.resous(depart).workspace_prevu()
     if e is None:
         return None
@@ -220,7 +214,7 @@ def empreinte(date, heure, auteur, texte):
 
 
 class Entree(object):
-    """Une entrée du carnet. Mêmes champs que `carnet::Entree` du Rust.
+    """Une entrée du carnet.
 
     pour   liste de couples `(qui, quoi)`
     rejeu  `(source, cmd, motif)` ou None
@@ -247,7 +241,7 @@ class Entree(object):
 
 
 def _lignes(texte):
-    """`str::lines()` de Rust : coupe sur `\\n` seulement, retire un `\\r` final
+    """Les lignes d'un texte : coupe sur `\\n` seulement, retire un `\\r` final
     devant un `\\n`."""
     morceaux = texte.split("\n")
     sortie = []
@@ -319,7 +313,7 @@ def entrees(esp, depuis=None):
             quand = "%s %s" % (date, heure)
             out.append(Entree(date, heure, auteur, issue, niveau, texte_e, pour,
                               rejeu, vus, ident, quand, None))
-    out.sort(key=lambda e: e.quand, reverse=True)   # stable, comme Rust
+    out.sort(key=lambda e: e.quand, reverse=True)   # tri stable
     if depuis is not None:
         return [e for e in out if e.quand >= depuis]
     return out

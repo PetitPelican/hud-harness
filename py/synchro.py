@@ -1,22 +1,20 @@
 # -*- coding: utf-8 -*-
 """LA MÉMOIRE PARTAGÉE ENTRE DEUX PERSONNES — récupérer, intégrer, envoyer.
 
-Port de `harnais/src/synchro.rs` (Rust, 0.12.8) — sans précurseur Python.
-
 Demandé par le CTO le 09/10/2026, sur décision du commanditaire : des agents experts
 servent à deux personnes, chacune sur sa machine, chacune avec
 son compte. L'agent doit se souvenir de ce qu'il a fait avec l'un comme avec
 l'autre, y compris quand les deux travaillent en même temps.
 
 LA FORME : un poste par personne (multi-agents), un esprit chacun, le reste
-en commun ; la mémoire dans son propre dépôt (`brain/` autonome, ou
-l'ancienne `memoire/`), doté d'un distant. Seul CE dépôt se synchronise,
+en commun ; la mémoire dans son propre dépôt (`brain/` autonome, ou une
+équipe), doté d'un distant. Seul CE dépôt se synchronise,
 jamais celui de l'agent.
 
 À LA DEMANDE, PROJET PAR PROJET : `HARNAIS_SYNCHRO=git` dans les réglages
 des agents. La présence d'un distant ne suffit pas — un distant de
 sauvegarde ne doit pas se mettre à intégrer le travail d'un autre. Sans le
-réglage, rien ici ne s'exécute : un projet à mémoire déportée sans
+réglage, rien ici ne s'exécute : un projet à mémoire à part sans
 distant garde son comportement, qui ne doit pas bouger d'un octet.
 
 QUATRE PROMESSES, et chacune a son contrôle :
@@ -50,7 +48,7 @@ DELAI_DEMARRAGE = 4.0
 ENVOI_DEMARRAGE = 4.0
 DELAI_DEPOT_AGENT = 3.0
 
-# `std::str::trim` de Rust (White_Space d'Unicode), pas `str.strip()`.
+# Les blancs qu'on ôte (White_Space d'Unicode), pas `str.strip()`.
 _BLANCS = ("\t\n\x0b\x0c\r \x85\xa0        "
            "        　")
 
@@ -60,7 +58,7 @@ def _trim(s):
 
 
 def _lignes(t):
-    """`str::lines()` de Rust."""
+    """Les lignes d'un texte, coupé sur `\\n` seulement."""
     if not t:
         return []
     parts = t.split("\n")
@@ -101,7 +99,7 @@ def depot(res):
     from memoire import Forme
     m = mode()
     if m == "git-depot":
-        if res.forme not in (Forme.Brain, Forme.Deportee) or res.brain_autonome:
+        if res.forme != Forme.Brain or res.brain_autonome:
             return None
         # La racine du dépôt où l'on travaille (`arbre`) — c'est d'elle que le
         # préfixe des faits (`brain/fact/`) est relatif.
@@ -111,7 +109,7 @@ def depot(res):
         if top is None or not top.strip():
             return None
         return os.path.realpath(top.strip())
-    if res.forme in (Forme.Brain, Forme.Deportee, Forme.Equipe) and res.brain_autonome:
+    if res.forme in (Forme.Brain, Forme.Equipe) and res.brain_autonome:
         return res.projet
     return None
 
@@ -153,7 +151,7 @@ def sensibles_suivis(depot):
 
 
 class Accroc(object):
-    """Ce qui a coincé. Cinq genres, comme l'énumération du Rust ; `detail`
+    """Ce qui a coincé. Cinq genres ; `detail`
     porte le message (ou, pour `Conflit`, la liste des fichiers).
 
     · HorsLigne(m) — le réseau, le distant ou les identifiants : on réessaiera ;
@@ -232,13 +230,13 @@ class Bilan(object):
 
 
 class GitErreur(Exception):
-    """Le `Err(String)` du Rust : git n'est pas parti, ou n'a pas répondu à temps."""
+    """Git n'est pas parti, ou n'a pas répondu à temps."""
 
 
 def git(d, a, delai):
     """Une commande git bornée dans le temps, sans aucune invite : un hook qui
     attend un mot de passe gèle la session sans un mot. Rend `(ok, stdout,
-    stderr)` ; lève `GitErreur` (le `Err` du Rust) si le délai est dépassé."""
+    stderr)` ; lève `GitErreur` si le délai est dépassé."""
     import subprocess
     env = dict(os.environ)
     env["GIT_TERMINAL_PROMPT"] = "0"
@@ -304,7 +302,7 @@ def enregistre(depot, agent, prefixe_fact, exclus=()):
     """ENREGISTRER la mémoire — tout sauf les faits. Rend les faits touchés et non
     enregistrés : c'est au garde des faits de les nommer à l'agent.
 
-    Les faits n'entrent JAMAIS ici : déportée, la mémoire partagée ne passe
+    Les faits n'entrent JAMAIS ici : à part, la mémoire partagée ne passe
     plus par le garde de commit, qui serait devenu inerte en silence.
     """
     # NON ROGNÉ : la première colonne de `--porcelain` est souvent une espace,

@@ -2,8 +2,6 @@
 """`harnais curateur` — le curateur de la mémoire : vieillir, ranger, ne JAMAIS
 effacer.
 
-Port de `harnais/src/curateur.rs` (Rust, 0.12.8).
-
 IL VIVAIT DANS LES OUTILS D'UN POSTE. Il entre dans le paquet le 11/09/2026, décidé par le commanditaire après
 un audit : ailleurs, la confiance que la fin de tour calcule pour chaque
 note n'avait AUCUN lecteur, et le briefing citait un outil absent. Le code
@@ -53,7 +51,7 @@ D = "\x1b[2m"   # pâle  — le contexte
 B = "\x1b[1m"   # gras  — le sujet
 Z = "\x1b[0m"   # fin
 
-# `str::trim` du Rust : les caractères White_Space d'Unicode (`str.strip()`
+# Les blancs qu'on ôte : les caractères White_Space d'Unicode (`str.strip()`
 # retirerait aussi \x1c à \x1f).
 _BLANCS = "\t\n\x0b\x0c\r \x85\xa0        " \
           "        　"
@@ -64,7 +62,7 @@ def _trim(s):
 
 
 def _lignes(t):
-    """`str::lines` du Rust : coupe sur `\\n`, retire un `\\r` qui précède le
+    """Les lignes d'un texte : coupe sur `\\n`, retire un `\\r` qui précède le
     `\\n`, et ne compte pas de ligne vide après le dernier `\\n`."""
     parts = t.split("\n")
     fin = parts.pop()
@@ -249,16 +247,15 @@ def usage(mem):
         v = json.loads(t, parse_constant=_refuse_constante, parse_int=_entier)
     except ValueError:
         return {}
-    # Un `null` devient un objet à la première écriture (serde) ; tout autre
-    # type non objet fait paniquer le Rust — ici on repart d'une table vide.
+    # Un `null` devient un objet à la première écriture ; tout autre
+    # type non objet : on repart d'une table vide.
     return v if isinstance(v, dict) else {}
 
 
 def ecrire_usage(mem, d):
     f = os.path.join(mem, ".usage.json")
     tmp = os.path.join(mem, ".usage.json.tmp")
-    # `indent=1` côté Python d'origine ; le Rust garde l'ORDRE D'INSERTION des
-    # clés (`preserve_order`) et ne les trie pas — nous non plus.
+    # L'ORDRE D'INSERTION des clés est gardé, jamais trié.
     try:
         texte = json.dumps(d, ensure_ascii=False, indent=1)
     except (TypeError, ValueError):

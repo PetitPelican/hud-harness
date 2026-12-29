@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Port des `#[test]` de `harnais/src/carnet.rs` (7 tests)."""
+"""Les essais de le carnet d'équipe."""
 import datetime
 import io
 import json
@@ -145,8 +145,7 @@ class Essais(unittest.TestCase):
 
 
 class Debordement(unittest.TestCase):
-    """Le compteur `m` d'un `i64` qui boucle au lieu de déborder (Rust 0.12.8, mode release :
-    `i64::MAX + 1` rend `i64::MIN`, mesuré sur la version Rust)."""
+    """Le compteur `m` d'un `i64` qui boucle au lieu de déborder (`MAX + 1` rend `MIN`)."""
 
     def test_le_compteur_boucle_au_plus_grand_i64(self):
         self.assertEqual(carnet._plus_un(2 ** 63 - 2), 2 ** 63 - 1, "juste avant la borne : pas de bouclage")

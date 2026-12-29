@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Port des `#[test]` de `harnais/src/bascule.rs` (3 tests, mêmes cas, mêmes assertions)."""
+"""Les essais de `harnais bascule`."""
 import contextlib
 import io
 import json
@@ -63,7 +63,7 @@ class Bascule(unittest.TestCase):
 
 
 class Ecriture(unittest.TestCase):
-    """Ce que `--apply` écrit sur le disque, octet pour octet (comparé au Rust 0.12.8)."""
+    """Ce que `--apply` écrit sur le disque, octet pour octet."""
 
     def applique(self, brut):
         d = tempfile.mkdtemp(prefix="bascule-")
@@ -88,7 +88,7 @@ class Ecriture(unittest.TestCase):
 
     def test_moins_zero_reste_un_flottant_et_les_autres_entiers_restent_entiers(self):
         """serde_json lit `-0` comme -0.0 et l'écrit « -0.0 » ; un entier ordinaire reste entier
-        (Rust 0.12.8 : `"n": -0.0`, `"k": 5`, `[0, -0.0, 12]`)."""
+        (`"n": -0.0`, `"k": 5`, `[0, -0.0, 12]`)."""
         t = self.applique('{"n": -0, "k": 5, "z": [0, -0, 12], "hooks":'
                           '{"Stop":[{"hooks":[{"command":"exec python3 x/attente.py"}]}]}}')
         r = json.loads(t)

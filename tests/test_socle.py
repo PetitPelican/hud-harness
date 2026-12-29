@@ -1,13 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Essais de `py/socle.py` — port de `mod essais` de `harnais/src/socle.rs`.
-
-Six fonctions de test en Rust (huit occurrences de `#[test]` dans le module,
-dont un attribut répété sur `la_cle_de_memoire_ignore_le_prefixe_canonique_windows`
-et une mention dans un commentaire) : six ici. Seuls `cle_memoire`,
-`chemin_affiche`, `dossier_de_la_memoire`, `memoire_auto` et `socle` sont
-éprouvés — c'est le périmètre demandé.
-Lancer : python3 -m unittest discover -s tests -p "test_socle.py"
-"""
+"""Les essais de `py/socle.py` : clés, chemins affichés, dossiers d'état et de mémoire."""
 import os
 import shutil
 import subprocess
@@ -36,11 +28,11 @@ class Essais(unittest.TestCase):
         # sous le dossier de travail -> relatif
         self.assertEqual(chemin_affiche(ici, ici + "/brain/fact/base.md"),
                          "brain/fact/base.md")
-        # en dehors (mémoire déportée) -> absolu, jamais un relatif inventé
-        dehors = "/d/projet/memoire/.fact/base.md"
+        # en dehors (mémoire à part) -> absolu, jamais un relatif inventé
+        dehors = "/d/projet/fact/base.md"
         rendu = chemin_affiche(ici, dehors)
-        self.assertEqual(rendu, "/d/projet/memoire/.fact/base.md")
-        self.assertNotEqual(rendu, ".fact/base.md", "rend un relatif qui ne s'ouvre pas d'ici")
+        self.assertEqual(rendu, "/d/projet/fact/base.md")
+        self.assertNotEqual(rendu, "fact/base.md", "rend un relatif qui ne s'ouvre pas d'ici")
         # un nom d'agent à espace ne casse rien
         self.assertEqual(chemin_affiche("/d/Projet PO", "/d/Projet PO/x.md"), "x.md")
 
@@ -59,8 +51,7 @@ class Essais(unittest.TestCase):
     #
     # Ils recopiaient sa logique dans une closure locale : ils éprouvaient donc la
     # copie, pas le code livré, et seraient restés verts pendant que la vraie clé
-    # changeait. Et l'un des deux n'avait même pas son attribut `#[test]` — il n'a
-    # jamais tourné.
+    # changeait.
     def test_la_cle_de_memoire_ignore_le_prefixe_canonique_windows(self):
         # Les deux formes du MÊME dossier doivent rendre la MÊME clé.
         self.assertEqual(cle_memoire(r"\\?\C:\Users\u\projet"),

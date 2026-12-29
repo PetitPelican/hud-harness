@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Port des `#[test]` de `harnais/src/mind_guard.rs` (5 tests)."""
+"""Les essais de la garde de commit."""
 import json
 import os
 import shutil
@@ -15,8 +15,8 @@ import env_windows  # noqa: E402
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "py"))
 
 import mind_guard
-from mind_guard import (CHAMPS_REQUIS_FACT, NOMS_MIND, aujourd_hui, autorise, champ,
-                        entete, est_du_code, noms_fact, verifie_state)
+from mind_guard import (NOMS_MIND, aujourd_hui, autorise, champ, entete, est_du_code,
+                        lot_courant, noms_fact, verifie_state)
 
 
 class Essais(unittest.TestCase):
@@ -53,7 +53,7 @@ class Essais(unittest.TestCase):
         self.assertFalse(autorise("git checkout -b essai-fact-ok && git commit -m x", "fact-ok"))
         self.assertFalse(autorise("git commit -m 'répare fact-ok un jour'", "fact-ok"))
         self.assertFalse(autorise("git commit -m x", "mind-ok"))
-        # UNE CLÉ, UNE SERRURE : `mind-ok` n'ouvre pas la serrure de `.fact/`.
+        # UNE CLÉ, UNE SERRURE : `mind-ok` n'ouvre pas la serrure des faits.
         self.assertFalse(autorise("git commit -m x # mind-ok", "fact-ok"))
 
     def test_l_entete_se_lit_comme_le_tableau_de_bord(self):
@@ -67,49 +67,48 @@ class Essais(unittest.TestCase):
 
     def test_le_state_est_juge_sur_sa_structure_puis_sa_fraicheur(self):
         ok = "---\nmaj: %s\nsante: verte\njalon: x\n---\n" % aujourd_hui()
-        self.assertEqual(verifie_state(ok, CHAMPS_REQUIS_FACT), [])
+        self.assertEqual(verifie_state(ok), [])
         # structure : sans en-tête, le projet DISPARAÎT du tableau de bord
-        m = verifie_state("rien", CHAMPS_REQUIS_FACT)
+        m = verifie_state("rien")
         self.assertEqual(len(m), 1)
         self.assertEqual(m[0][0], "structure")
         # structure : champ manquant
-        m = verifie_state("---\nmaj: %s\n---\n" % aujourd_hui(), CHAMPS_REQUIS_FACT)
+        m = verifie_state("---\nmaj: %s\n---\n" % aujourd_hui())
         self.assertTrue(any(k == "structure" and "`sante:`" in v for k, v in m))
         # structure : date qui n'est pas une date
-        m = verifie_state("---\nmaj: hier\nsante: v\njalon: x\n---\n", CHAMPS_REQUIS_FACT)
+        m = verifie_state("---\nmaj: hier\nsante: v\njalon: x\n---\n")
         self.assertTrue(any(k == "structure" and "« hier »" in v for k, v in m))
         # fraîcheur : date valide mais pas celle du jour
-        m = verifie_state("---\nmaj: 2020-01-01\nsante: v\njalon: x\n---\n", CHAMPS_REQUIS_FACT)
+        m = verifie_state("---\nmaj: 2020-01-01\nsante: v\njalon: x\n---\n")
         self.assertEqual(len(m), 1)
         self.assertEqual(m[0][0], "fraicheur")
 
     def test_le_harnais_de_l_agent_n_est_pas_du_code_projet(self):
-        self.assertTrue(est_du_code("src/a.ts", "", ""))
-        self.assertTrue(est_du_code("truc.py", "", ""))
-        self.assertTrue(est_du_code("agents/ios/src/a.ts", "agents/ios/", ""))
+        self.assertTrue(est_du_code("src/a.ts", ""))
+        self.assertTrue(est_du_code("truc.py", ""))
+        self.assertTrue(est_du_code("agents/ios/src/a.ts", "agents/ios/"))
         # LES DEUX JEUX DE PRÉFIXES, et c'est le défaut que ça répare :
-        self.assertFalse(est_du_code("agents/ios/.claude/hooks/x.py", "agents/ios/", ""))
-        self.assertFalse(est_du_code(".fact/base.md", "", ""))
-        self.assertFalse(est_du_code("docs/decisions.md", "", ""))
-        self.assertFalse(est_du_code(".logs/2026-09-09.md", "", ""))
-        self.assertFalse(est_du_code("site/index.html", "", ""), "rendu généré")
+        self.assertFalse(est_du_code("agents/ios/.claude/hooks/x.py", "agents/ios/"))
+        self.assertFalse(est_du_code("brain/fact/base.md", ""))
+        self.assertFalse(est_du_code("docs/decisions.md", ""))
+        self.assertFalse(est_du_code(".logs/2026-09-09.md", ""))
+        self.assertFalse(est_du_code("site/index.html", ""), "rendu généré")
         # L'espace des livrables (12/10/2026) : ce qu'un agent produit n'est pas du code.
-        self.assertFalse(est_du_code("assets/requete.sql", "", ""))
-        self.assertFalse(est_du_code("assets/OPS/analyse.ipynb", "", ""))
-        self.assertFalse(est_du_code("agents/ops/assets/plan.py", "agents/ops/", "")
+        self.assertFalse(est_du_code("assets/requete.sql", ""))
+        self.assertFalse(est_du_code("assets/OPS/analyse.ipynb", ""))
+        self.assertFalse(est_du_code("agents/ops/assets/plan.py", "agents/ops/")
                          , "au pied d'un lot")
-        self.assertFalse(est_du_code("assets/OPS/a.ts", "agents/ops/", ""), "à la racine du projet, vu d'un lot")
+        self.assertFalse(est_du_code("assets/OPS/a.ts", "agents/ops/"), "à la racine du projet, vu d'un lot")
         # Témoins négatifs : seul le dossier de la RACINE est l'espace des livrables.
-        self.assertTrue(est_du_code("src/assets/app.js", "", ""), "les assets d'un site restent du code")
-        self.assertTrue(est_du_code("assets.py", "", ""), "un fichier n'est pas un dossier")
-        self.assertTrue(est_du_code("agents/ops/src/assets/a.ts", "agents/ops/", ""))
-        self.assertTrue(est_du_code("site/_content/a.py", "", ""), "mais son contenu, si")
-        self.assertFalse(est_du_code("LISEZMOI.md", "", ""))
+        self.assertTrue(est_du_code("src/assets/app.js", ""), "les assets d'un site restent du code")
+        self.assertTrue(est_du_code("assets.py", ""), "un fichier n'est pas un dossier")
+        self.assertTrue(est_du_code("agents/ops/src/assets/a.ts", "agents/ops/"))
+        self.assertTrue(est_du_code("site/_content/a.py", ""), "mais son contenu, si")
+        self.assertFalse(est_du_code("LISEZMOI.md", ""))
 
 
 class Faits(unittest.TestCase):
-    """Le garde des faits devant un vrai dépôt. Les attendus sont ceux du Rust 0.12.8, relevés en
-    lançant `harnais mind-guard` sur le même dépôt (refus, et liste des fichiers citée)."""
+    """Le garde des faits devant un vrai dépôt."""
 
     RACINE = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 
@@ -117,12 +116,12 @@ class Faits(unittest.TestCase):
         p = os.path.realpath(tempfile.mkdtemp(prefix="mind-guard-"))
         self.addCleanup(shutil.rmtree, p, True)
         self.git(p, "init", "-q", "-b", "main")
-        os.makedirs(os.path.join(p, ".fact"))
-        os.makedirs(os.path.join(p, ".mind"))
+        os.makedirs(os.path.join(p, "brain/fact"))
+        os.makedirs(os.path.join(p, "brain/mind"))
         os.makedirs(os.path.join(p, "agents/ios"))
         for n in ("base", "architecture", "stack", "rules"):
-            self.ecris(p, ".fact/%s.md" % n, "---\ncap: x\n---\n")
-        self.ecris(p, ".mind/state.md", "---\nmaj: 2026-10-12\nsante: vert\njalon: x\n---\n")
+            self.ecris(p, "brain/fact/%s.md" % n, "---\ncap: x\n---\n")
+        self.ecris(p, "brain/mind/state.md", "---\nmaj: 2026-10-12\nsante: vert\njalon: x\n---\n")
         self.git(p, "add", "-A")
         self.git(p, "commit", "-qm", "init")
         return p
@@ -155,11 +154,11 @@ class Faits(unittest.TestCase):
         """Lot 1.9 : `todo-fait.md`, écrit par `harnais parcours range --go`, était
         refusé comme « fichier d'état que le socle ne prévoit pas »."""
         p = self.depot()
-        self.ecris(p, ".mind/todo-fait.md", "# Fait\n\n- [x] une\n")
+        self.ecris(p, "brain/mind/todo-fait.md", "# Fait\n\n- [x] une\n")
         self.git(p, "add", "-A")
         self.assertNotIn("ne prévoit pas", self.refus(p)[1] or "")
         # TÉMOIN : un autre nom reste refusé.
-        self.ecris(p, ".mind/notes.md", "x\n")
+        self.ecris(p, "brain/mind/notes.md", "x\n")
         self.git(p, "add", "-A")
         self.assertIn("ne prévoit pas (notes.md)", self.refus(p)[1] or "")
 
@@ -168,13 +167,13 @@ class Faits(unittest.TestCase):
         déjà là avant ce commit n'est pas jugée (le rangement s'en charge)."""
         p = self.depot()
         vieille = "- [ ] vieille " + "mot " * 300 + "\n"
-        self.ecris(p, ".mind/todo.md", "# todo\n\n" + vieille)
+        self.ecris(p, "brain/mind/todo.md", "# todo\n\n" + vieille)
         self.git(p, "add", "-A")
         self.git(p, "commit", "-qm", "todo", "--no-verify")
-        self.ecris(p, ".mind/todo.md", "- [ ] courte\n")
+        self.ecris(p, "brain/mind/todo.md", "- [ ] courte\n")
         self.git(p, "add", "-A")
         self.assertNotIn("1 000 caractères", self.refus(p)[1] or "", "TÉMOIN : l'ancienne passe")
-        self.ecris(p, ".mind/todo.md", "- [ ] neuve " + "récit " * 200 + "\n      suite\n")
+        self.ecris(p, "brain/mind/todo.md", "- [ ] neuve " + "récit " * 200 + "\n      suite\n")
         self.git(p, "add", "-A")
         raison = self.refus(p)[1] or ""
         self.assertIn("1 000 caractères", raison)
@@ -187,69 +186,66 @@ class Faits(unittest.TestCase):
         self.assertEqual(mind_guard.echantillon([], 4), "")
 
     def test_le_refus_cite_quatre_fichiers_de_faits_puis_des_points_de_suite(self):
-        """Cinq fichiers de faits indexés : quatre cités, puis « … » (Rust 0.12.8 : même liste)."""
+        """Cinq fichiers de faits indexés : quatre cités, puis « … »."""
         p = self.depot()
         for n in ("base", "architecture", "stack", "rules", "roles"):
-            self.ecris(p, ".fact/%s.md" % n, "x\n")
+            self.ecris(p, "brain/fact/%s.md" % n, "x\n")
         self.git(p, "add", "-A")
         code, raison = self.refus(p)
         self.assertIsNotNone(raison, "le commit des faits doit être refusé")
-        self.assertIn("ce commit modifie `.fact/` "
-                      "(.fact/architecture.md, .fact/base.md, .fact/roles.md, .fact/rules.md, …)", raison)
+        self.assertIn("ce commit modifie les faits "
+                      "(brain/fact/architecture.md, brain/fact/base.md, brain/fact/roles.md, brain/fact/rules.md, …)", raison)
         self.assertNotIn("stack.md", raison.split("Ces fichiers")[0], "le cinquième n'est pas cité")
 
     def test_quatre_fichiers_de_faits_sont_cites_sans_points_de_suite(self):
         p = self.depot()
         for n in ("base", "architecture", "stack", "rules"):
-            self.ecris(p, ".fact/%s.md" % n, "x\n")
+            self.ecris(p, "brain/fact/%s.md" % n, "x\n")
         self.git(p, "add", "-A")
         code, raison = self.refus(p)
-        self.assertIn("(.fact/architecture.md, .fact/base.md, .fact/rules.md, .fact/stack.md)", raison)
+        self.assertIn("(brain/fact/architecture.md, brain/fact/base.md, brain/fact/rules.md, brain/fact/stack.md)", raison)
 
     def test_un_agent_de_lot_retrouve_les_faits_du_projet_au_dessus_de_lui(self):
-        """Lancé depuis `agents/ios/`, toucher aux faits de la racine (`.fact/`) reste refusé
-        (Rust 0.12.8 : refus, `.fact/base.md`)."""
+        """Lancé depuis `agents/ios/`, toucher aux faits de la racine (`brain/fact/`) reste refusé
+        (refus, `brain/fact/base.md`)."""
         p = self.depot()
-        self.ecris(p, ".fact/base.md", "x\n")
+        self.ecris(p, "brain/fact/base.md", "x\n")
         self.git(p, "add", "-A")
         code, raison = self.refus(os.path.join(p, "agents", "ios"))
         self.assertIsNotNone(raison, "depuis un lot, les faits de la racine ne sont plus gardés")
-        self.assertIn("(.fact/base.md)", raison)
+        self.assertIn("(brain/fact/base.md)", raison)
 
-    def test_le_contexte_d_un_lot_nomme_le_lot_le_projet_et_les_faits(self):
-        p = self.depot()
-        agent = os.path.join(p, "agents", "ios")
-        self.assertEqual(mind_guard.contexte(mind_guard.Git(agent), agent), ("agents/ios/", "", ".fact/"))
-        self.assertEqual(mind_guard.contexte(mind_guard.Git(p), p), ("", "", ".fact/"))
-
-    def test_sans_dossier_de_faits_le_projet_est_le_lot(self):
-        """Témoin négatif : aucun `.fact/` nulle part, `faits` est vide et le projet est le lot."""
-        p = os.path.realpath(tempfile.mkdtemp(prefix="mind-guard-nu-"))
-        self.addCleanup(shutil.rmtree, p, True)
-        self.git(p, "init", "-q", "-b", "main")
-        agent = os.path.join(p, "agents", "ios")
-        os.makedirs(agent)
-        self.assertEqual(mind_guard.contexte(mind_guard.Git(agent), agent), ("agents/ios/", "agents/ios/", None))
+    def test_le_lot_se_lit_depuis_la_racine_avec_ou_sans_memoire(self):
+        nu = os.path.realpath(tempfile.mkdtemp(prefix="mind-guard-nu-"))
+        self.addCleanup(shutil.rmtree, nu, True)
+        self.git(nu, "init", "-q", "-b", "main")
+        os.makedirs(os.path.join(nu, "agents", "ios"))
+        for p in (self.depot(), nu):
+            agent = os.path.join(p, "agents", "ios")
+            with mock.patch.object(mind_guard, "_cwd", lambda depart: depart):
+                self.assertEqual(lot_courant(agent), "agents/ios/")
+                self.assertEqual(lot_courant(p), "")
 
     def test_le_harnais_du_projet_modifie_depuis_un_lot_n_est_pas_du_code_pour_la_fin_de_tour(self):
         """Depuis `agents/ios/`, un `.claude/hooks/x.py` modifié à la RACINE est le harnais du projet,
-        pas du code : la garde de fin de tour ne réclame pas de todo (Rust 0.12.8 : code 0). Si le
+        pas du code : la garde de fin de tour ne réclame pas de todo. Si le
         projet était pris pour le lot, ce fichier compterait comme code et le tour serait renvoyé."""
         p = os.path.realpath(tempfile.mkdtemp(prefix="mind-guard-lot-"))
         self.addCleanup(shutil.rmtree, p, True)
         self.git(p, "init", "-q", "-b", "main")
         for n in ("base", "architecture", "stack", "rules"):
-            os.makedirs(os.path.join(p, ".fact"), exist_ok=True)
-            self.ecris(p, ".fact/%s.md" % n, "cap: x\n")
-        os.makedirs(os.path.join(p, "agents/ios/.mind"))
+            os.makedirs(os.path.join(p, "brain/fact"), exist_ok=True)
+            self.ecris(p, "brain/fact/%s.md" % n, "cap: x\n")
+        os.makedirs(os.path.join(p, "brain/mind/ios"))
         os.makedirs(os.path.join(p, ".claude/hooks"))
-        self.ecris(p, "agents/ios/.mind/state.md", "---\nmaj: 2026-10-12\nsante: vert\njalon: x\n---\n")
-        self.ecris(p, "agents/ios/.mind/todo.md", "# todo\n")
+        self.ecris(p, "brain/mind/ios/state.md", "---\nmaj: 2026-10-12\nsante: vert\njalon: x\n---\n")
+        self.ecris(p, "brain/mind/ios/todo.md", "# todo\n")
+        os.makedirs(os.path.join(p, "agents/ios"))
         self.ecris(p, ".claude/hooks/x.py", "print(0)\n")
         self.git(p, "add", "-A")
         self.git(p, "commit", "-qm", "init")
         self.ecris(p, ".claude/hooks/x.py", "print(1)\n")
-        recent = os.path.getmtime(os.path.join(p, "agents/ios/.mind/todo.md")) + 10
+        recent = os.path.getmtime(os.path.join(p, "brain/mind/ios/todo.md")) + 10
         os.utime(os.path.join(p, ".claude/hooks/x.py"), (recent, recent))
         maison = tempfile.mkdtemp(prefix="mind-guard-maison-")
         self.addCleanup(shutil.rmtree, maison, True)
@@ -378,6 +374,42 @@ class Verdicts(unittest.TestCase):
         self.pose(self.sain, etat=self.etat(), code="const a = 1\n")
         self.ou = self.sain
         self.assertIsNone(self.juge())
+
+
+class SansMemoireServie(unittest.TestCase):
+    """Un dépôt sans mémoire, ou resté sur l'ancienne organisation : seul le contenu
+    du commit se juge. À cheval sur les deux, le garde ne choisit pas."""
+
+    git = Faits.git
+
+    def juge(self, fichiers, suffixe=""):
+        p = os.path.realpath(tempfile.mkdtemp(prefix="mind-guard-sans-"))
+        self.addCleanup(shutil.rmtree, p, True)
+        self.git(p, "init", "-q", "-b", "main")
+        for f, texte in fichiers.items():
+            f = os.path.join(p, f)
+            os.makedirs(os.path.dirname(f), exist_ok=True)
+            with open(f, "w", encoding="utf-8") as h:
+                h.write(texte)
+        self.git(p, "add", "-A")
+        with mock.patch.object(mind_guard, "_cwd", lambda depart: depart):
+            return mind_guard.juge(json.dumps({"tool_name": "Bash", "tool_input": {
+                "command": "git commit -m x" + suffixe}}), p)
+
+    CODE = {"src/a.ts": "const a = 1\n"}
+    CONFLIT = {"src/a.ts": "<<<<<<< a\n1\n=======\n2\n>>>>>>> b\n"}
+    ANCIEN = {".fact/base.md": "x\n", ".mind/state.md": "x\n"}
+
+    def test_du_code_passe_mais_un_conflit_reste_refuse(self):
+        for memoire_ in ({}, self.ANCIEN):
+            self.assertIsNone(self.juge(dict(memoire_, **self.CODE)))
+            self.assertIn("conflit", self.juge(dict(memoire_, **self.CONFLIT)) or "")
+
+    def test_a_cheval_se_refuse_et_s_ouvre_sur_accord(self):
+        deux = dict(self.ANCIEN, **{"brain/fact/base.md": "---\ncap: x\n---\n"})
+        m = self.juge(deux) or ""
+        self.assertIn("`brain/` ET `.fact/`", m)
+        self.assertIsNone(self.juge(deux, " # fact-ok"))
 
 
 class Equipe(unittest.TestCase):
@@ -509,7 +541,7 @@ class EquipeCodeDepotNu(Equipe):
 class CodeImbrique(unittest.TestCase):
     """Le code d'un agent vit dans un dépôt imbriqué de son projet à cerveau :
     `git -C code commit` juge ce code contre l'état du projet, pas contre un
-    `.mind/state.md` qui n'existe pas dans `code/`."""
+    état que `code/` n'a pas."""
 
     RACINE = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
     git, ecris = Faits.git, Faits.ecris
@@ -581,23 +613,27 @@ class CodeImbrique(unittest.TestCase):
 
     def test_temoin_etat_propre_dans_code(self):
         self.etat(aujourd_hui(), 2000000000)
-        os.makedirs(os.path.join(self.code, ".mind"))
-        self.ecris(self.code, ".mind/state.md",
-                   "---\nmaj: %s\nsante: vert\njalon: x\n---\n" % aujourd_hui())
+        self.assertIsNone(self.juge("git -C code commit -m x"), "TÉMOIN : jugé sur l'état du projet, il passe")
+        for f, t in (("fact/base.md", "cap: x"), ("mind/state.md", "maj: %s\nsante: vert\njalon: x" % aujourd_hui())):
+            os.makedirs(os.path.dirname(os.path.join(self.code, "brain", f)))
+            self.ecris(self.code, "brain/" + f, "---\n%s\n---\n" % t)
+        self.git(self.code, "add", "brain/fact")
+        self.git(self.code, "commit", "-qm", "faits", "--", "brain/fact")
         m = self.juge("git -C code commit -m x")
         self.assertIsNotNone(m)
-        self.assertIn("sans mise à jour de `.mind/state.md`", m)
+        self.assertIn("sans mise à jour de `brain/mind/state.md`", m)
+        self.assertNotIn("rien à `git add` ici", m)
 
     def test_temoin_depot_voisin_hors_du_projet(self):
-        self.etat(aujourd_hui(), 2000000000)
+        """L'état périmé du projet refuse son code, jamais celui d'un voisin."""
+        self.etat("2020-01-01", 2000000000)
+        self.assertIsNotNone(self.juge("git -C code commit -m x"))
         voisin = os.path.join(self.d, "voisin")
         os.makedirs(voisin)
         self.git(voisin, "init", "-q", "-b", "main")
         self.ecris(voisin, "app.py", "print(0)\n")
         self.git(voisin, "add", "app.py")
-        m = self.juge("git -C ../voisin commit -m x")
-        self.assertIsNotNone(m)
-        self.assertIn("sans mise à jour de `.mind/state.md`", m)
+        self.assertIsNone(self.juge("git -C ../voisin commit -m x"))
 
     def test_temoin_commit_du_projet_lui_meme(self):
         self.etat(aujourd_hui(), 2000000000)

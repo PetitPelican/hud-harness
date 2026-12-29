@@ -2,10 +2,6 @@
 """LA VUE D'ÉQUIPE — lit la mémoire de tous les projets d'un atelier et en rend
 deux vues : le rapport terminal (le DIAGNOSTIC) et une page autonome (la VUE).
 
-Port de `harnais/src/vue.rs` (Rust, 0.12.8), à l'octet. Le Rust l'avait porté
-de `agentic-team.py` le 11/09/2026 ; le Python revient ici, le Rust reste la
-spécification.
-
     harnais equipe-vue                     le rapport terminal
     harnais equipe-vue --html team.html    une page autonome
     harnais equipe-vue --projet <nom>      un seul projet
@@ -14,16 +10,7 @@ spécification.
 sans que personne le voie. **Strictement en lecture** : n'écrit que la page
 demandée. La page est **autonome** — ni serveur, ni ressource externe.
 
-LA LECTURE A ÉTÉ REFAITE LE 11/09/2026, et c'est dit. Le portage gardait à
-l'octet ce que lisait le script : l'organisation d'avant, et des réglages
-qui ne veulent plus rien dire depuis le paquet. Mesuré ce jour-là — le CTO
-du PC Windows l'a vu le premier : 12 projets sur 13 classés « aucune
-mémoire », dont les deux qui étaient servis sous nos yeux, et des conseils
-qui renvoyaient à deux compétences disparues (la mise à niveau et la
-synchronisation d'avant le paquet). Un tableau de bord qui désigne presque tout
-l'atelier comme à refaire est pire qu'aucun tableau : on apprend à ne plus le lire.
-
-CE QU'IL LIT DÉSORMAIS, et d'où :
+CE QU'IL LIT, et d'où :
 · la mémoire, PAR LE RÉSOLVEUR — la même règle que le briefing, toutes les
   formes, jamais un chemin recomposé ;
 · le PAQUET, dans le dossier d'où chaque agent se LANCE : la racine en mono,
@@ -47,14 +34,11 @@ import socle
 
 CHAMPS = ["maj", "cap", "sante", "jalon", "balle", "depuis", "attente", "suivant"]
 MIND_ATTENDU = ["state.md", "todo.md"]
-# La taxonomie d'avant le 02/09/2026, rangée dans `.memory/`.
-ANCIENS = ["charter.md", "business.md", "clients.md", "overview.md"]
-MONTENT = ["state.md", "rules.md", "architecture.md"]
 DEHORS = "dehors"
 TIEDE_JOURS = 7
 PERIME_JOURS = 28
 
-# Les blancs de Rust (`char::is_whitespace`, propriété White_Space) : `\s` de
+# Les blancs d'Unicode (White_Space) : `\s` de
 # Python en ajoute quatre (U+001C..U+001F).
 _BLANCS = "\t\n\x0b\x0c\r \x85\xa0                　"
 _S = "[" + _BLANCS + "]"
@@ -82,7 +66,7 @@ def nom(p):
 
 
 def lignes(s):
-    """`str::lines` de Rust : coupe sur `\\n`, retire le `\\r` d'un `\\r\\n`."""
+    """Les lignes d'un texte : coupe sur `\\n`, retire le `\\r` d'un `\\r\\n`."""
     if not s:
         return []
     v = s.split("\n")
@@ -155,7 +139,7 @@ def gauche(s, n):
 
 
 def entete(texte):
-    """L'en-tête : un dict (l'ordre d'insertion est celui du Rust)."""
+    """L'en-tête : un dict, dans l'ordre du fichier."""
     m = _ENTETE_RE.match(texte)
     d = {}
     if m is None:
@@ -273,7 +257,7 @@ class Lancement(object):
 
 class Harnais(object):
     __slots__ = ("git", "depot", "forme", "fact_dir", "fact", "minds", "mind", "manque",
-                 "surplus", "anciens", "lancements", "oriente", "logs", "expert", "dispersion",
+                 "surplus", "ancien", "lancements", "oriente", "logs", "expert", "dispersion",
                  "dossiers")
 
 
@@ -434,25 +418,9 @@ def harnais(p, ins):
     else:
         dossiers = [(nom(d), d) for d in agents]
     r = memoire.resous(dossiers[0][1])
-    anciens = [n for n in ANCIENS + MONTENT if est_fichier(os.path.join(p, ".memory", n))]
     F = memoire.Forme
-    if r.forme == F.Equipe:
-        forme = "equipe"
-    elif r.forme == F.Brain:
-        forme = "brain"
-    elif r.forme == F.EnPlace:
-        forme = "en-place"
-    elif r.forme == F.Deportee:
-        forme = "deportee"
-    elif r.forme == F.Ambigue:
-        forme = "ambigue"
-    else:
-        if anciens:
-            forme = "ancienne"
-        elif est_dir(os.path.join(p, ".mind")):
-            forme = "mind-seul"
-        else:
-            forme = "aucune"
+    forme = {F.Equipe: "equipe", F.Brain: "brain", F.Ambigue: "ambigue",
+             F.Ancienne: "ancienne"}.get(r.forme, "aucune")
     manque, surplus = [], []
 
     def aff(d):
@@ -478,7 +446,7 @@ def harnais(p, ins):
         fact = ici
     minds, mind = [], []
     for (_, l) in dossiers:
-        m = memoire.resous(l).mind
+        m = memoire.resous(l).mind if forme in ("brain", "equipe") else None
         if m is None:
             continue
         ici = md_de(m, "md") if est_dir(m) else []
@@ -492,14 +460,13 @@ def harnais(p, ins):
         mind.extend(aff(m) + x for x in ici)
         if est_dir(m):
             minds.append(m)
-    # Une mémoire que le résolveur ne sert pas garde un état LISIBLE : le
-    # tableau le montre, pour que « à trier » dise aussi depuis quand.
-    if not minds:
-        for c in (".mind", ".memory"):
-            m = os.path.join(p, c)
-            if est_fichier(os.path.join(m, "state.md")):
-                minds.append(m)
-                break
+    # Une mémoire qui n'est plus servie garde un état LISIBLE : le tableau dit
+    # aussi depuis quand.
+    if forme == "ancienne":
+        vieux = os.path.dirname(r.projet) if os.path.basename(r.projet) != "memoire" else r.projet
+        m = os.path.join(vieux, ".mind")
+        if est_fichier(os.path.join(m, "state.md")):
+            minds.append(m)
     # Le CLAUDE.md nomme-t-il la mémoire ? Les `@imports` comptent. Depuis le
     # briefing c'est une information, plus un verdict : le harnais sert
     # l'index de la mémoire à l'entrée, qu'il la nomme ou non.
@@ -528,7 +495,7 @@ def harnais(p, ins):
                 continue
             vu.append(f)
             t = lis(f)
-            if ".mind" in t or "brain/" in t or "memoire/" in t:
+            if "brain/" in t:
                 oriente = True
                 break
             for c in _IMPORT_RE.finditer(t):
@@ -542,9 +509,10 @@ def harnais(p, ins):
     h.git = os.path.exists(os.path.join(p, ".git"))
     h.depot = r.racine is not None
     h.forme = forme
+    h.ancien = socle.chemin_affiche(p, r.projet) if forme in ("ancienne", "ambigue") else None
     h.fact_dir = r.fact if (r.fact is not None and est_dir(r.fact)) else None
     h.fact = fact
-    h.minds, h.mind, h.manque, h.surplus, h.anciens = minds, mind, manque, surplus, anciens
+    h.minds, h.mind, h.manque, h.surplus = minds, mind, manque, surplus
     h.lancements = [lancement(p, l, n, cps, ins) for (n, l) in dossiers]
     h.dossiers = dossiers
     h.oriente = oriente
@@ -590,10 +558,8 @@ def dispersion(p, lancements):
 
 
 def forme_mot(h):
-    return {"equipe": "équipe (un dossier par agent)", "brain": "brain/", "en-place": "en place (.fact/ .mind/)", "deportee": "déportée (memoire/)",
-            "ambigue": "À CHEVAL", "ancienne": "taxonomie d'avant",
-            "mind-seul": "tout dans .mind/"}.get(h.forme, "aucune")
-
+    return {"equipe": "équipe (un dossier par agent)", "brain": "brain/", "ambigue": "À CHEVAL",
+            "ancienne": "ancienne organisation"}.get(h.forme, "aucune")
 
 def jauge(h):
     n = len(h.lancements)
@@ -660,7 +626,6 @@ def verdict(h):
     """Quoi faire. Le programme ne le fait pas — c'est une décision, pas un geste.
     CHAQUE COMMANDE CITÉE ICI EXISTE : un conseil qui envoie vers une commande
     morte apprend à ne plus lire les conseils (voir les essais)."""
-    brain = h.forme in ("brain", "equipe")
     if not h.depot:
         return ("sans-git", "Pas de dépôt git : le harnais ne cherche la mémoire que dans un dépôt, et ses gardes "
                 "se déclenchent au commit. `git init`, puis relire.")
@@ -668,37 +633,30 @@ def verdict(h):
         return ("neuf", "Aucune mémoire : `harnais adopte` la pose et branche le paquet — à blanc "
                 "d'abord, `--go` pour écrire.")
     if h.forme == "ancienne":
-        return ("ancien", "Taxonomie d'avant le 02/09/2026 dans `.memory/` (%s) : aucun "
-                "outil ne la migre — le tri se fait à la main, puis `harnais adopte`." % ", ".join(h.anciens))
-    if h.forme == "mind-seul":
-        return ("ancien", "Tout dans `.mind/`, sans faits du projet : l'organisation d'avant les "
-                "faits. Répartir faits et état à la main, puis `harnais mise-a-niveau`.")
+        return ("ancien", "Mémoire dans `%s/`, l'ancienne organisation, que le harnais ne lit plus depuis "
+                "la 1.4.0 : `harnais mise-a-niveau` dit comment la convertir." % h.ancien)
     if h.forme == "ambigue":
-        return ("ambigu", "À cheval entre `brain/` et l'organisation d'avant : le harnais refuse de "
-                "choisir et ne sert AUCUNE mémoire. `harnais mise-a-niveau` dit quoi trancher.")
+        return ("ambigu", "À cheval entre `brain/` et `%s/`, l'ancienne organisation : le harnais refuse de "
+                "choisir et ne sert AUCUNE mémoire. Comparer les deux, retirer l'ancienne." % h.ancien)
     # CE QUI S'ÉPARPILLE PASSE AVANT LE RESTE : c'est la panne que la forme
     # « un dossier par agent » existe pour éviter (décision du 14/10/2026).
     if getattr(h, "dispersion", None):
         return ("disperse", "Ça s'éparpille à nouveau (%s) : une copie du code de plus vit dans "
                 "`agents/<nom>/code-<sujet>/`, et la mémoire hors du code." % " · ".join(h.dispersion[:3]))
-    pose = ("`harnais mise-a-niveau --apply` le pose sans rien écraser." if brain
-            else "`harnais mise-a-niveau` passe en `brain/` et le pose.")
+    pose = "`harnais mise-a-niveau --apply` le pose sans rien écraser."
     if not h.mind and h.fact:
         return ("sans-agent", "Des faits, aucun état d'agent — il manque %s : %s" % (", ".join(h.manque), pose))
     if h.manque:
         return ("incomplet", "Il manque %s : %s" % (", ".join(h.manque), pose))
     non = [l for l in h.lancements if l.declare == "non"]
     if non:
-        return ("non-branche", "%sRien ne déclare le paquet : %s" % (
-            qui(non), "`harnais adopte --go` le branche." if brain
-            else "`harnais mise-a-niveau` passe en `brain/` et le branche."))
+        return ("non-branche", "%sRien ne déclare le paquet : `harnais mise-a-niveau --apply` le "
+                "branche." % qui(non))
     hk = [l for l in h.lancements if l.declare == "hooks"]
     if hk:
         return ("hooks-locaux", "%sCâblé par des hooks locaux, d'avant le paquet : ils ne reçoivent "
-                "aucune correction. %s" % (
-                    qui(hk),
-                    "`harnais adopte --go` déclare le paquet ; retirer ensuite les hooks locaux, sinon tout "
-                    "tourne deux fois." if brain else "`harnais mise-a-niveau`, puis retirer les hooks locaux."))
+                "aucune correction. `harnais mise-a-niveau --apply` déclare le paquet ; retirer ensuite les "
+                "hooks locaux, sinon tout tourne deux fois." % qui(hk))
     ni = [l for l in h.lancements if l.declare == "paquet" and l.inscrit is False]
     if ni:
         return ("non-inscrit", "%sPaquet déclaré mais pas inscrit : depuis Claude Code 2.1.268 il ne se "
@@ -756,9 +714,6 @@ def verdict(h):
                 l.inscrite if l.inscrite is not None else ici))
         return ("en-retard", "La session tourne encore sur %s : la nouvelle arrivera à son prochain "
                 "démarrage." % " · ".join(d))
-    if h.forme in ("en-place", "deportee"):
-        return ("v1", "Servi, en organisation d'avant (`.fact/`, `.mind/`) : `harnais mise-a-niveau` la passe en "
-                "`brain/` quand tu le décides, sans rien perdre.")
     v = [l.trace[0] for l in h.lancements if l.trace is not None and l.trace[0] is not None]
     return ("ok", "Servi en %s, mémoire complète." % (v[0] if v else ""))
 
@@ -817,7 +772,7 @@ def scanne(racine, un_seul):
 
 
 def symbole(v):
-    return {"ok": "OK  ", "v1": "V1  ", "en-retard": "RETD", "neuf": "NEUF", "ancien": "TRI ",
+    return {"ok": "OK  ", "en-retard": "RETD", "neuf": "NEUF", "ancien": "TRI ",
             "ambigu": "AMBI", "incomplet": "MANQ", "sans-agent": "AGT?", "non-branche": "BRCH",
             "non-inscrit": "INSC", "jamais-servi": "SERV",
             "hooks-locaux": "HOOK", "inscription-vieille": "MAJ ", "non-mesure": "????",
@@ -984,9 +939,9 @@ color:var(--pale);font-size:.8rem}
 
 def badge(v):
     t = {
-        "ok": ("b-ok", "servi"), "v1": ("b-warn", "organisation d'avant"),
+        "ok": ("b-ok", "servi"),
         "en-retard": ("b-warn", "version en retard"), "neuf": ("b-bad", "sans mémoire"),
-        "ancien": ("b-bad", "taxonomie ancienne"), "ambigu": ("b-bad", "à cheval"),
+        "ancien": ("b-bad", "ancienne organisation"), "ambigu": ("b-bad", "à cheval"),
         "sans-agent": ("b-bad", "aucun agent"), "incomplet": ("b-warn", "mémoire incomplète"),
         "non-branche": ("b-bad", "paquet non déclaré"), "non-inscrit": ("b-bad", "non inscrit"),
         "jamais-servi": ("b-bad", "jamais servi"), "hooks-locaux": ("b-warn", "hooks locaux"),
@@ -1159,7 +1114,7 @@ def main(args):
     if watch > 0 and not html:
         return arret("--watch n'a de sens qu'avec --html : sans page à réécrire, il n'y a rien à rafraîchir.")
     if 0 < watch < 5:
-        return arret("--watch en dessous de 5 s relit tous les .mind/ en boucle pour rien. 60 s convient.")
+        return arret("--watch en dessous de 5 s relit tous les états en boucle pour rien. 60 s convient.")
 
     def releve():
         p = scanne(racine, un_seul)

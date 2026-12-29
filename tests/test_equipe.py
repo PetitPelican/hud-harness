@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Port des `#[test]` de `harnais/src/equipe.rs` (1 test Rust, 1 test ici)."""
+"""Les essais de `harnais equipe`."""
 import contextlib
 import io
 import os
@@ -24,7 +24,7 @@ class Essais(unittest.TestCase):
 
 
 class CasLimites(unittest.TestCase):
-    """Sorties de `harnais equipe`, comparées au Rust 0.12.8 (codes 2 et 101, même rapport)."""
+    """Sorties de `harnais equipe`."""
 
     def projet(self):
         p = os.path.realpath(tempfile.mkdtemp(prefix="equipe-"))
@@ -58,19 +58,17 @@ class CasLimites(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("--agents est requis", erreur)
 
-    def test_une_liste_d_agents_vide_sort_en_101_comme_le_rust(self):
-        """`--agents ,` : aucun nom, le Rust indexe un vecteur vide et panique (101)."""
+    def test_une_liste_d_agents_vide_se_refuse_en_code_2(self):
+        """`--agents ,` : aucun nom, rien n'est touché."""
         p = self.projet()
-        erreur = io.StringIO()
-        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(erreur):
-            with self.assertRaises(SystemExit) as c:
-                equipe.main(["--agents", ",", "--project-root", p])
-        self.assertEqual(c.exception.code, 101)
-        self.assertIn("index out of bounds", erreur.getvalue())
+        code, _, erreur = self.lance(["--agents", ",", "--project-root", p, "--apply"])
+        self.assertEqual(code, 2)
+        self.assertIn("ne nomme personne", erreur)
+        self.assertFalse(os.path.exists(os.path.join(p, "agents")))
 
     def test_le_rapport_compte_les_fils_et_les_memoires_de_l_ancienne_adresse(self):
         """Hors dépôt, la mémoire auto change d'adresse : le rapport dit combien de fils
-        `.jsonl` et de notes `.md` suivent (Rust : « 2 fils, 2 mémoires »)."""
+        `.jsonl` et de notes `.md` suivent (« 2 fils, 2 mémoires »)."""
         h = os.path.realpath(tempfile.mkdtemp(prefix="equipe-maison-"))
         self.addCleanup(shutil.rmtree, h, True)
         p = self.projet()

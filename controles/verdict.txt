@@ -1,16 +1,14 @@
-controles: verdict du 2026-12-29 11:30
-source: py=cd7ea47f2cfd9eb35db57519f25d52e134cbc565 hooks=4b9f70da72398b6dc18bd58fd9de6de2e01ea749 skills=d54e05074234752089315dd9e87baeba5e9369ac
-ecarts: 0 sur 21
-pas mesures sur ce poste: 1 controle(s), 1 garantie(s)
+controles: verdict du 2026-12-29 17:08
+source: py=c5375e722337c44c542d83f7be9d67129010db2a hooks=8acff5bf1a9a9f626303d7f9afb1f50565f73366 skills=13366a84d56f261f1ac7d8ab4dd435f6f9322aae
+ecarts: 0 sur 19
+pas mesures sur ce poste: 1 controle(s), 0 garantie(s)
 binaire livre: OK
 temoins du lanceur: OK
-- OK         résolveur mémoire · témoin memoire · 10 cas figés au commit e406beb2 (origine python) · contre-exemple en-place ≠ chemin inexistant · 10 formes, 1 résolutions non nulles 
-- OK         briefing · témoins : 12 briefings servis, 0 silences — UserPromptSubmit muet en régime établi : True · le repli s'annonce : sans objet (le repli Python n'est plu
-- OK         briefing · mémoire · témoin briefing-mem · 2 cas figés au commit e406beb2 (origine python) · contre-exemple briefing-servi ≠ usage-reecrit · mémoire: 3 note(s) sur 5 n'ont
-- OK         fin de tour · gardes traversées : 10/10 — B1-code-sans-todo, B10-rechutes, B11-acharnement, B13-poser, B5-carnet, B6-faits, B7-constat-sans-rejeu, B8-forme, B8-moti
-- OK         fin de tour · mémoire · témoin attente-mem · 2 cas figés au commit e3cc1945 (origine rust) · contre-exemple garde qui mord ≠ constat qui tient · 2/2 cas ont fait bouger la co
-- OK         relecteur (Rust seul) · LA BOUCLE TIENT — dépôt, verdict, blocage, et aucun agent coincé
-- OK         conversion en équipe · témoins : blanc muet, 4 agents montés, carnet amorcé, briefing servi depuis un dossier d'agent : True · ÉCARTS : AUCUN — conversion, périmètres, carne
+- OK         briefing · témoins : 12 briefings servis, 0 silences — UserPromptSubmit muet en régime établi : True · témoin briefing · 13 cas figés au commit 3af1eec2 · contre
+- OK         briefing · mémoire · témoin briefing-mem · 2 cas figés au commit 3af1eec2 · contre-exemple briefing-servi ≠ usage-reecrit · mémoire: 3 note(s) sur 5 n'ont pas servi depuis
+- OK         fin de tour · gardes traversées : 8/8 — B1-code-sans-todo, B10-rechutes, B11-acharnement, B13-poser, B5-carnet, B6-faits, B7-constat-sans-rejeu, B9-tombe · témoins 
+- OK         fin de tour · mémoire · témoin attente-mem · 2 cas figés au commit fcf6f99d · contre-exemple garde qui mord ≠ constat qui tient · 2/2 cas ont fait bouger la confiance · ÉCART
+- OK         relecteur · LA BOUCLE TIENT — dépôt, verdict, blocage, et aucun agent coincé
 - OK         canal de déploiement · détail dans la sortie du banc, sur le poste
 - OK         formes réelles · détail dans la sortie du banc, sur le poste
 - OK         ménage (témoin figé) · 0 écart(s)
@@ -18,8 +16,7 @@ temoins du lanceur: OK
 - OK         vue d'équipe (témoin figé) · 0 écart(s)
 - OK         curateur (témoin figé) · témoin : 0 écart(s) sur 5 régimes
 - OK         demandes !cible, pairs · témoin : 0 écart(s) sur 12 garanties
-- OK         mémoire partagée à deux · ÉCARTS : AUCUN sur 20 garanties, dont 3 pas mesurée(s) ici
-    pas mesuré ici : témoins 1, 2 et 3 — la 0.12.7 (macOS arm64) ne s'exécute pas sur ce système
+- OK         mémoire partagée à deux · ÉCARTS : AUCUN sur 17 garanties
 - OK         un dossier par agent · témoin : banc équipe brain/ → un dossier par agent, 20 garanties · ÉCARTS : AUCUN sur 20 garanties
 - OK         experts : registre local, plus de juge · ÉCARTS : AUCUN sur 8 garanties
 - OK         renvois de fin de tour · renvois : 0 écart(s)

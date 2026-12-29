@@ -1,6 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Cas limites de `diagnostic.py` (sortie comparée au Rust 0.12.8 : même texte, aux lignes
-propres au Python près)."""
+"""Cas limites de `diagnostic.py`."""
 import contextlib
 import io
 import os
@@ -41,15 +40,14 @@ class Diagnostic(unittest.TestCase):
         return tampon.getvalue()
 
     def test_l_interpreteur_est_nomme_avec_ses_trois_numeros_de_version(self):
-        """La ligne « interpréteur » donne majeur.mineur.micro de l'interpréteur qui tourne
-        (ligne propre au Python : le Rust n'a pas d'interpréteur)."""
+        """La ligne « interpréteur » donne majeur.mineur.micro de l'interpréteur qui tourne."""
         sortie = self.lance(self.projet("interp"))
         v = sys.version_info
         self.assertIn("(Python %d.%d.%d)" % (v[0], v[1], v[2]), sortie)
 
     def test_les_deux_arbres_de_memoire_sont_signales_a_trancher(self):
         """Un projet à cheval sur `.fact/` et `brain/` : le diagnostic le dit en toutes
-        lettres (Rust 0.12.8 : même bloc de trois lignes)."""
+        lettres."""
         sortie = self.lance(self.projet("cheval", ancien=True))
         self.assertIn("AMBIGUE", sortie)
         self.assertIn("CE PROJET PORTE LES DEUX ARBRES À LA FOIS", sortie)
@@ -63,7 +61,7 @@ class Diagnostic(unittest.TestCase):
 
     def test_un_saut_de_ligne_final_n_ajoute_pas_de_ligne(self):
         """`str::lines().count()` : « a\\nb » et « a\\nb\\n » font 2 lignes, « a\\nb\\n\\n » en
-        fait 3 (Rust 0.12.8 : `2 lignes`, `3 lignes`)."""
+        fait 3 (`2 lignes`, `3 lignes`)."""
         d = self.projet("lignes", etat="a\nb", todo="a\nb\n\n")
         sortie = self.lance(d)
         self.assertIn("où on en est               2 lignes", sortie)

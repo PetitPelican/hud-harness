@@ -34,14 +34,10 @@
 ./brain/workspace/.etat
 ── mémoire auto
 .
-./<MAISON-SLUG>-Agentic-brain-mono-agents-PO
-./<MAISON-SLUG>-Agentic-brain-mono-agents-PO/f1.jsonl
-./<MAISON-SLUG>-Agentic-brain-mono-agents-PO/memory
-./<MAISON-SLUG>-Agentic-brain-mono-agents-PO/memory/n.md
-./<MAISON-SLUG>-Agentic-brain-mono.migre-<JOURC>
-./<MAISON-SLUG>-Agentic-brain-mono.migre-<JOURC>/f1.jsonl
-./<MAISON-SLUG>-Agentic-brain-mono.migre-<JOURC>/memory
-./<MAISON-SLUG>-Agentic-brain-mono.migre-<JOURC>/memory/n.md
+./<MAISON-SLUG>-Agentic-brain-mono
+./<MAISON-SLUG>-Agentic-brain-mono/f1.jsonl
+./<MAISON-SLUG>-Agentic-brain-mono/memory
+./<MAISON-SLUG>-Agentic-brain-mono/memory/n.md
 ── ./.mcp.json
 {"mcpServers":{}}
 ── ./agents/OPS/.claude/settings.json
@@ -183,7 +179,7 @@ _Dernière mise à jour : YYYY-MM-DD_
 > l'enfreindre, et des dossiers écrits par deux mains sans que personne le
 > sache. Ici, chacun lit **tout** le découpage.
 >
-> Il appartient à `.fact/` parce qu'il répond au test : *cette phrase
+> Il appartient à `brain/fact/` parce qu'il répond au test : *cette phrase
 > resterait-elle vraie pour un autre agent du projet ?* Oui, pour tous. Il ne
 > s'écrit donc qu'à la demande du commanditaire (` # fact-ok` au commit), et le
 > texte périmé s'y **remplace**.
@@ -214,7 +210,7 @@ sans règle de coexistence n'est pas partagée, elle est en conflit.
 
 ## Ce qui n'appartient à personne
 
-`.fact/`, `docs/`, `.logs/` et la racine du dépôt. Un agent n'y écrit qu'à la
+`brain/fact/`, `docs/`, `.logs/` et la racine du dépôt. Un agent n'y écrit qu'à la
 demande du commanditaire.
 
 ## Les frontières qui ne sont pas des dossiers

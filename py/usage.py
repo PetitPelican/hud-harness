@@ -1,8 +1,6 @@
 # -*- coding: utf-8 -*-
 """L'INSTRUMENT QUI MANQUAIT À LA MÉMOIRE : noter ce qui a SERVI.
 
-Port de `harnais/src/usage.rs` (0.12.8).
-
 Sans lui, impossible de distinguer une note vivante d'une note morte :
 l'index grossit, tout se vaut, rien ne remonte au bon moment. Repris à
 un agent de référence, qui fait vieillir ses compétences sur leur dernier usage.
@@ -24,7 +22,7 @@ le contenu.
 
 BUDGET. Ce hook tourne après CHAQUE lecture de fichier. Il doit donc sortir
 en quelques millisecondes quand le chemin ne le concerne pas — c'est-à-dire
-presque toujours. Le Rust y gagnait 2 ms au lieu de 24 ; ici, le chemin « rien
+presque toujours. Le chemin « rien
 à faire » ne regarde que le texte brut (une sous-chaîne) et n'importe RIEN :
 ni `json`, ni `re`, ni `os`.
 """
@@ -32,7 +30,7 @@ ni `json`, ni `re`, ni `os`.
 MARQUE = "/.claude/projects/"
 SOUS = "/memory/"
 
-# Les blancs de Rust (`\s` du crate `regex` = White_Space ; `trim()`), pas ceux de
+# Les blancs d'Unicode (White_Space), pas ceux de
 # `\s` ni de `str.strip()` de Python, qui y ajoutent \x1c-\x1f.
 BLANCS = ("\t\n\x0b\x0c\r \x85\xa0       "
           "         　")
@@ -316,7 +314,7 @@ def main(entree):
     # LE CHEMIN « RIEN À FAIRE », SANS IMPORT : ni une note de mémoire ni un
     # appel qui en nomme une ne peut se passer de `.claude/projects/` dans son
     # texte. Une échappation JSON (`\uXXXX`, `\/`) pourrait le déguiser : on
-    # envoie alors au chemin complet. Aucun cas que le Rust attrape n'y échappe.
+    # envoie alors au chemin complet.
     # Sous Windows le chemin natif s'écrit `.claude\\projects\\` dans le JSON.
     if (".claude/projects/" not in entree and ".claude\\\\projects\\\\" not in entree
             and "\\u" not in entree and "\\/" not in entree):

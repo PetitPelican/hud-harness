@@ -1,18 +1,18 @@
 # -*- coding: utf-8 -*-
 """LE BRIEFING — hooks SessionStart et UserPromptSubmit.
 
-Port de `harnais/src/briefing.rs` (Rust, 0.12.8). Le pendant du garde de commit :
+Le pendant du garde de commit :
 celui-là force à ÉCRIRE la mémoire au commit, celui-ci force à la LIRE au
 démarrage. Un projet dont la mémoire est à jour mais que l'agent n'ouvre jamais
 est aussi inutile qu'un projet sans mémoire.
 
 LA PANNE QU'IL CORRIGE, mesurée le 03/09/2026. Interrogé sur ses outils, un
 agent a répondu de travers alors que la réponse tenait dans son
-`.fact/stack.md`, à jour du jour même. Il n'avait pas négligé de lire :
+`stack.md`, à jour du jour même. Il n'avait pas négligé de lire :
 **rien dans son contexte de démarrage ne nommait ce fichier**.
 
 CE QU'IL N'EST PAS. Il ne recopie pas la mémoire — ce serait la faute que
-`.mind/` existe pour éviter. Il injecte ce qui ne tient pas dans un pointeur
+la mémoire existe pour éviter. Il injecte ce qui ne tient pas dans un pointeur
 (le cap, la fraîcheur, ce qui attend une décision, les droits appliqués) et,
 pour le reste, **les titres de section de chaque fichier** : de quoi savoir
 quelle question trouve sa réponse où.
@@ -37,13 +37,12 @@ import socle
 
 # s — au-delà, un verrou est considéré abandonné.
 FENETRE_VERROU = 5.0
-MIND_ANCIEN = ["state.md", "todo.md", "stack.md", "architecture.md", "rules.md"]
 CHAMPS = ["maj", "cap", "sante", "jalon"]
 DEHORS = "dehors"
 MENAGE_J = 7
 MEM_DORMANT_J = 30
 
-# `std::str::trim` de Rust : les caractères « White_Space » d'Unicode. Pas ceux
+# Les blancs qu'on ôte : les caractères « White_Space » d'Unicode. Pas ceux
 # de `str.strip()` Python, qui compte aussi U+001C à U+001F.
 _BLANCS = ("\t\n\x0b\x0c\r \x85\xa0        "
            "        　")
@@ -68,7 +67,7 @@ def lis(p):
 
 
 def _lignes(t):
-    """`str::lines()` de Rust : coupe sur `\\n`, ôte le `\\r` collé à un `\\n`,
+    """Les lignes d'un texte : coupe sur `\\n`, ôte le `\\r` collé à un `\\n`,
     et ne compte pas la ligne vide d'après le dernier `\\n`."""
     if not t:
         return []
@@ -120,60 +119,25 @@ def _mtime(p):
         return None
 
 
-def remonte(depart, marqueur):
-    """Le premier ancêtre qui porte `marqueur`, `depart` compris."""
-    p = _canon(depart)
-    if p is None:
-        return None
-    while True:
-        if os.path.isdir(os.path.join(p, marqueur)):
-            return p
-        q = os.path.dirname(p)
-        if not q or q == p:
-            return None
-        p = q
-
-
 def mind_de(r, res=None):
-    """Le `.mind/` de CET agent — déporté ou en place.
-
-    Ces deux fonctions recomposaient le chemin en place parce que le résolveur
-    rendait `None` pour dire « en place ». Elles le DEMANDENT maintenant. Le
-    repli sur `r/.mind` reste, mais comme repli de dernier recours et non comme
-    régime normal : il ne sert plus que hors dépôt.
-    """
+    """Le dossier d'état de CET agent. Sans mémoire servie, l'emplacement prévu :
+    il n'existe pas, et l'appelant le dit absent."""
     if res is None:
         res = memoire.resous(r)
-    return res.mind if res.mind else os.path.join(r, ".mind")
+    return res.mind if res.mind else os.path.join(r, "brain", "mind")
 
 
-def fait_de(r, projet, res=None):
-    """Le `.fact/` du projet. `None` si pas encore migré — et c'est une RÉPONSE,
-    pas un silence : l'appelant s'en sert pour choisir le contrat d'en-tête."""
+def fait_de(r, res=None):
+    """Le dossier des faits, ou `None` — et c'est une RÉPONSE, pas un silence."""
     if res is None:
         res = memoire.resous(r)
-    if res.fact and os.path.isdir(res.fact):
-        return res.fact
-    # Hors dépôt, le résolveur ne peut rien dire : le dossier de projet trouvé
-    # par remontée reste la seule piste.
-    if projet is None:
-        return None
-    f = os.path.join(projet, ".fact")
-    return f if os.path.isdir(f) else None
+    return res.fact if res.fact and os.path.isdir(res.fact) else None
 
 
-def racines(charge):
-    """**Deux remontées indépendantes** — le cœur du dispositif multi-agents.
-
-    `agent` porte le `.mind/` : c'est celui qui parle. `projet` porte le
-    `.fact/`. En mono les deux sont le même dossier ; en multi, `projet` est
-    deux étages plus haut.
-
-    `CLAUDE_PROJECT_DIR` fait AUTORITÉ, et depuis le 04/09/2026 on sait qu'il
-    vaut le dossier de LANCEMENT de l'agent. Repli interdit : mesuré le
-    03/09/2026, une chaîne de repli finissant sur le dossier courant briefait le
-    cap et les droits d'un projet ÉTRANGER.
-    """
+def depart_de(charge):
+    """`CLAUDE_PROJECT_DIR` fait AUTORITÉ : c'est le dossier de LANCEMENT de l'agent.
+    Repli sur le `cwd` de la charge ; un dossier courant quelconque briefait le
+    cap et les droits d'un projet ÉTRANGER (mesuré le 03/09/2026)."""
     declare = os.environ.get("CLAUDE_PROJECT_DIR") or None
     if declare is None:
         cwd = charge.get("cwd")
@@ -184,42 +148,24 @@ def racines(charge):
             declare = os.getcwd()
         except OSError:
             declare = ""
-    d = declare
-    # ON DEMANDE AU RÉSOLVEUR D'ABORD. Ce qui suit ne cherche la mémoire par
-    # REMONTÉE que pour la forme d'avant migration, où il n'y a rien d'autre à
-    # faire. Toute forme que le résolveur reconnaît rend ici les dossiers de
-    # l'AGENT et du PROJET — pas ceux de la mémoire : ils servent d'ancre au
-    # verrou, au titre, et à trouver `docs/`.
-    #
-    # LA REMONTÉE SEULE ÉTAIT LE DÉFAUT : elle cherche les anciens noms de
-    # dossiers. Sur un projet migré vers `brain/` elle ne trouve rien, et le
-    # briefing se tait — mesuré le 10/09/2026 sur une copie du projet du CTO,
-    # AVANT de migrer le vrai. Un briefing muet ne se distingue pas d'un
-    # briefing servi en régime établi : le défaut serait passé.
-    # ON N'AJOUTE QUE `brain/`. Les deux conditions d'avant restent
-    # MOT POUR MOT : la mémoire déportée par `pour_agent()`, tout le reste par
-    # la remontée. Deux essais de les remplacer par le résolveur ont cassé deux
-    # cas v1 le 10/09/2026 — la racine d'un projet multi-agents sans esprit, et
-    # le déporté dont l'esprit ne vit pas sous le lot. Le `None` de la remontée
-    # PORTE une information qu'aucun chemin calculé ne porte : « il n'y a pas
-    # d'esprit ici », et c'est lui qui déclenche « TU N'ES DANS AUCUN AGENT ».
-    # Les deux fois, seul le contrôle différentiel l'a dit ; à la lecture, le
-    # code paraissait plus propre.
+    return declare
+
+
+def racines(charge):
+    """`(agent, projet)` : le dossier de l'agent qui parle et celui du projet —
+    l'ancre du verrou, le titre, et où trouver `docs/`. `(None, None)` sans
+    mémoire servie. C'est le RÉSOLVEUR qui répond, jamais une remontée de
+    dossiers : un briefing muet ne se distingue pas d'un régime établi."""
+    d = depart_de(charge)
     res = memoire.resous(d)
     if res.forme == memoire.Forme.Equipe:
-        # v3 · L'AGENT EST SON DOSSIER, LE PROJET EST LA MÉMOIRE. Lus sur le
-        # résolveur, pas sur git : lancé du fond de `code/`, git parlerait du
-        # dépôt du code.
+        # L'AGENT EST SON DOSSIER, LE PROJET EST LA MÉMOIRE : lancé du fond de
+        # `code/`, git parlerait du dépôt du code.
         return (res.mind if res.nom_agent else res.projet, res.projet)
     if res.forme == memoire.Forme.Brain:
         agent = _canon(d) or d
-        racine = memoire.racine_depot(d) or agent
-        return (agent, racine)
-    if memoire.pour_agent(d)[0] is not None:
-        agent = _canon(d) or d
-        racine = memoire.racine_depot(d) or agent
-        return (agent, racine)
-    return (remonte(d, ".mind"), remonte(d, ".fact"))
+        return (agent, memoire.racine_depot(d) or agent)
+    return (None, None)
 
 
 _ENTETE = None
@@ -270,8 +216,7 @@ def _num(y, m, d):
 
 
 def _date_iso(s):
-    """`NaiveDate::parse_from_str(s, "%Y-%m-%d")` : le numéro du jour, ou None.
-    Comme chrono (mesuré contre le programme Rust) : l'année prend 1 à 4
+    """`AAAA-MM-JJ` : le numéro du jour, ou None. L'année prend 1 à 4
     chiffres, le mois et le jour 1 ou 2, et chaque nombre peut être précédé
     d'espaces (`2026- 9-9` passe)."""
     m = re.match(r"\A\s*([0-9]{1,4})-\s*([0-9]{1,2})-\s*([0-9]{1,2})\Z", s)
@@ -359,21 +304,6 @@ def attentes(texte, avec_qui=False):
     rang = {"haut": 0, "moyen": 1, "bas": 2}
     out.sort(key=lambda t: rang.get(t[0], 1))      # stable
     return out
-
-
-GABARIT = "À REMPLIR"
-
-
-def a_renseigner(p):
-    """Un fichier de faits posé mais VIDE (rien que des blancs), ou dont le gabarit
-    porte encore la marque « À REMPLIR » que la commande d'adoption y a mise.
-    Fail-open : illisible, il n'est pas déclaré vide."""
-    try:
-        with open(p, "rb") as f:
-            t = f.read().decode("utf-8")
-    except (OSError, UnicodeDecodeError, ValueError):
-        return False
-    return (not t.strip()) or (GABARIT in t)
 
 
 def sommaire(p, combien):
@@ -627,14 +557,14 @@ def _ligne_page_parcours(md):
 
 def a_change(r, projet, depuis, res=None):
     """Un fichier surveillé est-il plus récent que la dernière injection ?
-    `.fact/` en fait partie : une architecture mise à jour par un autre agent
+    Les faits en font partie : une architecture mise à jour par un autre agent
     doit rebriefer celui-ci."""
     md = mind_de(r, res)
-    surv = [os.path.join(md, n) for n in MIND_ANCIEN + ["parcours.md"]]
+    surv = [os.path.join(md, n) for n in ("state.md", "todo.md", "parcours.md")]
     surv.append(os.path.join(r, ".claude", "settings.json"))
     surv.append(os.path.join(r, "CLAUDE.md"))
     if projet is not None:
-        ft = fait_de(r, projet, res)
+        ft = fait_de(r, res)
         if ft is not None:
             surv.extend(os.path.join(ft, n) for n in fact())
         surv.append(os.path.join(projet, "CLAUDE.md"))
@@ -941,8 +871,8 @@ def _annonces(r, esp, session):
 
 
 def _git_sortie(d, a):
-    """Une commande git, sans délai ni environnement particulier (comme le
-    `Command::new("git")` du Rust). `(code, stdout)` ou None si git ne part pas."""
+    """Une commande git, sans délai ni environnement particulier.
+    `(code, stdout)` ou None si git ne part pas."""
     import subprocess
     try:
         o = subprocess.run(["git"] + list(a), cwd=d, stdout=subprocess.PIPE,
@@ -1022,12 +952,8 @@ def prefixe_affiche(ou, ancre, defaut):
     """LE NOM QU'ON AFFICHE VIENT DU CHEMIN RÉEL, jamais d'une constante.
 
     Le briefing dit à l'agent quel fichier ouvrir : si le nom qu'il donne n'est
-    pas celui du disque, il envoie sur un dossier qui n'existe plus. C'était le
-    cas au 10/09/2026 sur un arbre migré — le `cap:` servi était juste, et les
-    quatre fichiers étaient annoncés sous `.fact/`, disparu depuis la
-    migration. Un briefing qui se trompe de nom ne se distingue pas d'un
-    briefing juste : rien ne dépend de ce texte à l'exécution, seul un humain
-    s'y casse le nez.
+    pas celui du disque, il envoie sur un dossier qui n'existe pas, et rien ne
+    dépend de ce texte à l'exécution : seul un lecteur s'y casse le nez.
     """
     o = _canon(ou) or ou
     a = _canon(ancre) or ancre
@@ -1129,35 +1055,21 @@ def lignes_metier(r):
 
 
 def compose(r, projet, session):
-    """Le briefing. `r` est le dossier de l'agent, `projet` celui qui porte le
-    `.fact/` — le même en mono, `None` avant migration."""
+    """Le briefing. `r` est le dossier de l'agent, `projet` celui du projet — le même
+    en mono."""
     l = []
     res = memoire.resous(r)
-    faits = fait_de(r, projet, res)
+    faits = fait_de(r, res)
     md = mind_de(r, res)
     e = entete(lis(os.path.join(md, "state.md")))
     # Le `cap` appartient au PROJET, pas à l'agent : à plusieurs, ils visent la
-    # même destination. Avant migration il est encore dans `state.md`.
+    # même destination.
     base = entete(lis(os.path.join(faits, "base.md"))) if faits is not None else []
     cap = champ(base, "cap") or None
-    if cap is None and faits is None:
-        cap = champ(e, "cap") or None
-    # LE NOM DÉRIVÉ NE SERT QUE SUR LA FORME `brain/`. Il est plus juste
-    # partout — en mémoire déportée il rendrait `memoire/.fact/`, qui est le
-    # vrai chemin depuis le dossier de l'agent, là où le littéral `.fact/`
-    # envoie sur un dossier du dépôt de code. Mais Python reste la référence
-    # des contrôles différentiels jusqu'à ce qu'il parte, et corriger un
-    # affichage v1 en même temps qu'on ajoute une forme v2 mélange deux
-    # chantiers : la divergence apparaîtrait comme une régression du portage.
-    # À reprendre au lot 2, quand la référence sera figée.
-    forme = res.forme
-    brain = forme in (memoire.Forme.Brain, memoire.Forme.Equipe)
     ancre = projet if projet is not None else r
-    pfx_fact = None
-    if faits is not None:
-        pfx_fact = prefixe_affiche(faits, ancre, ".fact/") if brain else ".fact/"
-    pfx_mind = prefixe_affiche(md, r, ".mind/") if brain else ".mind/"
-    ou_cap = (pfx_fact + "base.md") if pfx_fact is not None else (pfx_mind + "state.md")
+    pfx_fact = prefixe_affiche(faits, ancre, "brain/fact/") if faits is not None else None
+    pfx_mind = prefixe_affiche(md, r, "brain/mind/")
+    ou_cap = (pfx_fact if pfx_fact is not None else "brain/fact/") + "base.md"
     j = jours(champ(e, "maj") or "")
     # PLUS D'ALARME DE FRAÎCHEUR (lot 3.5) : « TIÈDE », « PÉRIMÉ » sonnaient à
     # chaque message sans que rien ne bouge. C'est la garde de clôture (B22) qui
@@ -1199,16 +1111,7 @@ def compose(r, projet, session):
                      "la première : [%s] @%s %s" % (len(att), n_h, ", ".join(pairs), att[0][0], att[0][2], t))
         l.append(ligne_posees(texte_todo, r))
     else:
-        # LE FICHIER NOMMÉ DOIT S'OUVRIR DEPUIS OÙ L'AGENT TRAVAILLE.
-        #
-        # C'était `.mind/todo.md` en dur — juste sur les formes courantes, faux
-        # partout ailleurs : en `brain/` multi-agents le fichier vit sous
-        # `brain/mind/<agent>/`, en mémoire déportée sous `memoire/.mind/`.
-        # C'est le même défaut que l'audit a corrigé sur le garde de fin de
-        # tour (② `14b4dad`) et sur l'index du briefing (P4) ; il avait survécu
-        # ici, dans la seule ligne que lit un agent qui n'a RIEN à faire —
-        # c'est-à-dire celui qui va justement ouvrir le fichier pour y écrire.
-        # Mesuré le 10/09/2026 sur un projet neuf converti en équipe.
+        # LE FICHIER NOMMÉ DOIT S'OUVRIR DEPUIS OÙ L'AGENT TRAVAILLE (10/09/2026).
         l.append("attente: aucune tâche `@<qui>` ouverte dans %s"
                  % socle.chemin_affiche(r, os.path.join(md, "todo.md")))
 
@@ -1263,25 +1166,10 @@ def compose(r, projet, session):
     ou = faits if faits is not None else md
     # LE CHEMIN ANNONCÉ DOIT S'OUVRIR DEPUIS OÙ L'AGENT TRAVAILLE.
     #
-    # On composait ici `prefixe_fact` + le nom du fichier. Ce préfixe est
-    # relatif au dépôt qui porte la MÉMOIRE, ce qui coïncide avec le dossier de
-    # l'agent dans les formes courantes — et pas du tout en mémoire DÉPORTÉE.
-    #
-    # Mesuré le 10/09/2026 (audit P4) sur les trois agents d'une équipe : le
-    # briefing leur annonçait `.fact/base.md`, `.fact/stack.md`… alors que ces
-    # fichiers vivent sous `memoire/` et que `docs/decisions.md` vit encore
-    # ailleurs — TROIS bases implicites, dont aucune n'est leur dossier de
-    # travail. `cat .fact/base.md` n'y trouve rien. Or la phrase juste au-dessus
-    # dit « ouvrir le fichier qui porte la réponse » : l'index est là POUR être
-    # suivi.
+    # Une base implicite donnait un chemin que `cat` ne trouvait pas (10/09/2026).
     #
     # `r` est le dossier d'où l'agent travaille (voir `racines`). On dérive donc
     # du chemin RÉEL, au lieu de recomposer.
-    # La LARGEUR de colonne reste celle d'avant : le préfixe ne sert plus à
-    # composer le chemin, seulement à savoir de combien la colonne était
-    # décalée. Sans ça, le cas courant — où les deux chemins coïncident —
-    # changerait d'espacement sans raison, et le contrôle différentiel le
-    # signalerait à juste titre.
     colonne = len(pfx_fact if pfx_fact is not None else pfx_mind) + 16
     fichiers = []
     import socle as _socle
@@ -1345,11 +1233,9 @@ def compose(r, projet, session):
             l.append("  %s %3d l. · registre local — ce qui identifie quelqu'un, jamais partagé"
                      % (cale(socle.chemin_affiche(r, reg), colonne), n))
     racine_doc = projet if projet is not None else r
-    if faits is not None and os.path.isdir(os.path.join(racine_doc, "docs")):
-        d = socle.chemin_affiche(r, os.path.join(racine_doc, "docs", "decisions.md"))
-        l.append("  %s le pourquoi de chaque choix, daté" % cale(d, 23))
-    else:
-        l.append("  .memory/decisions.md   le pourquoi de chaque choix, daté")
+    decisions = os.path.join(racine_doc, "docs", "decisions.md")
+    if os.path.isfile(decisions):
+        l.append("  %s le pourquoi de chaque choix, daté" % cale(socle.chemin_affiche(r, decisions), 23))
 
     lm = lignes_metier(r)
     if lm:
@@ -1371,11 +1257,6 @@ def compose(r, projet, session):
         if not deny:
             l.append("    ⚠ aucun `deny` : ce qui doit être interdit ici ne l'est que")
             l.append("      par la prose. Un droit en prose est un espoir.")
-    import sous_agent
-    f = sous_agent.forfait()
-    if f is not None:
-        l.append("Sous-agents : model \"%s\" (forfait %s) — haiku ou fable si la fiche ou "
-                 "l'humain le demande." % (sous_agent.MODELE_DU_FORFAIT[f], f.capitalize()))
     # L'APERÇU DE HUD (demande de HUD, 28/12/2026) : sur un poste qui porte HUD, un
     # rendu se montre par l'outil du cockpit, qui ouvre le panneau d'aperçu.
     if os.path.isdir(os.path.join(socle.maison(), ".agent-cockpit")):
@@ -1384,53 +1265,31 @@ def compose(r, projet, session):
     return "\n".join(l)
 
 
-def avertit_racine(projet):
-    """Un `.fact/` sans `.mind/` : on est à la racine d'un projet multi-agents, là
-    où AUCUN agent ne travaille. Se taire ici serait la pire sortie possible —
-    elle est identique à celle d'un projet en bonne santé."""
-    dossier = os.path.join(projet, "agents")
-    noms = []
-    if os.path.isdir(dossier):
-        b = memoire.base_projet(projet)
-        try:
-            entrees = os.listdir(dossier)
-        except OSError:
-            entrees = []
-        for n in entrees:
-            d = os.path.join(dossier, n)
-            if os.path.isdir(os.path.join(d, ".mind")) or (
-                    b is not None and os.path.isdir(os.path.join(b, "agents", n, ".mind"))):
-                noms.append(n)
-        noms.sort()
-    l = [
-        "── Briefing · %s ─ TU N'ES DANS AUCUN AGENT ──" % _nom(projet),
-        "",
-        "Ce dossier porte un `.fact/` mais pas de `.mind/` : c'est la racine",
-        "d'un projet MULTI-AGENTS, et aucun agent n'y travaille. Tu n'as donc",
-        "ni état, ni todo, ni droits appliqués — et `.claude/settings.json`",
-        "d'ici ne s'exécute pas (les réglages ne s'héritent pas).",
-        ""]
-    if noms:
-        l.append("Les agents de ce projet sont dans `agents/` :")
-        for n in noms:
-            l.append("  · %s" % n)
-        l.append("")
-        l.append("Relance la session DANS le dossier de l'agent voulu.")
-    else:
-        l.append("Aucun agent n'est encore déclaré : `agents/<nom>/` est vide")
-        l.append("ou absent. Soit ce projet doit être converti, soit il lui")
-        l.append("manque son premier agent.")
-    return "\n".join(l)
-
-
 def _moi():
     """Le chemin du programme qui parle : le lanceur du paquet (`bin/harnais`),
-    c'est ce qu'on tape. Le Rust donnait `current_exe()` ; ici l'exécutable est
-    l'interpréteur, qui n'est pas ce qu'on veut montrer."""
+    c'est ce qu'on tape — pas l'interpréteur."""
     racine = socle.livre()
     if not racine:
         racine = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     return os.path.join(racine, "bin", "harnais")
+
+
+def pas_de_memoire(d):
+    """Ce qu'on dit à l'ouverture quand aucune mémoire n'est servie, et POURQUOI :
+    il n'y en a pas, elle est dans l'ancienne organisation, ou il y en a deux."""
+    res = memoire.resous(d)
+    if res.forme == memoire.Forme.Ancienne:
+        return "\n".join(["── Harnais · ce projet est resté sur l'ANCIENNE organisation ──", ""]
+                         + memoire.message_ancienne(res, d)
+                         + ["", "Dis-le à l'humain avant de travailler : c'est à lui de décider quand."])
+    if res.forme == memoire.Forme.Ambigue:
+        return "\n".join([
+            "── Harnais · DEUX mémoires dans ce projet, aucune n'est servie ──", "",
+            "Il porte `brain/` et `%s/`, l'ancienne organisation. En choisir une au hasard"
+            % socle.chemin_affiche(d, res.projet),
+            "servirait peut-être l'état d'hier. Compare-les, dis à l'humain ce que chacune",
+            "porte, et retire l'ancienne avec son accord."])
+    return rien_ici()
 
 
 def rien_ici():
@@ -1521,8 +1380,7 @@ def emet(evenement, texte):
 
 
 def version_annoncee():
-    """La version du paquet, lue dans `.claude-plugin/plugin.json` (le Rust la
-    reçoit à la compilation)."""
+    """La version du paquet, lue dans `.claude-plugin/plugin.json`."""
     racine = socle.livre()
     if not racine:
         racine = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -1574,6 +1432,14 @@ def _main(entree):
         notes = boite.releve_notes(memoire.depart_defaut())
         if notes is not None:
             signaux.append(notes)
+    if evenement == "SessionStart":
+        try:
+            import profil
+            mot = profil.a_l_ouverture(memoire.depart_defaut())
+            if mot is not None:
+                signaux.append(mot)
+        except Exception as e:      # noqa — le briefing part quand même
+            sys.stderr.write("harnais : fiche de profil non rafraîchie (%s)\n" % e)
     r, projet = racines(charge)
     # LA MÉMOIRE PARTAGÉE (09/10/2026) — seulement là où le projet l'a
     # demandée. À l'ouverture : récupérer AVANT de composer, sinon le briefing
@@ -1604,7 +1470,7 @@ def _main(entree):
         # moment où quelqu'un peut agir. Le répéter à chaque tour en ferait un
         # bruit qu'on apprend à ne plus lire, ce qui revient au silence.
         if evenement == "SessionStart":
-            emet(evenement, rien_ici())
+            emet(evenement, pas_de_memoire(depart_de(charge)))
         return
     # Le verrou et l'état vivent chez l'AGENT quand il y en a un : deux agents
     # d'un même projet ne doivent jamais partager un verrou.
@@ -1697,10 +1563,7 @@ def _main(entree):
             l = synchro.demarrage(synchro_res, agent)
             if l is not None:
                 signaux.append(l)
-    if r is not None:
-        texte = compose(r, projet, session)
-    else:
-        texte = avertit_racine(projet)
+    texte = compose(r, projet, session)
     complet = texte
     # SUR MESSAGE, NE REDIRE QUE L'ÉCART (0.20.8). Mesuré sur 30 jours d'un poste
     # le 17/12/2026 : 1 912 briefings redits en cours de session, 70 % identiques

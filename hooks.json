@@ -26,7 +26,7 @@
           {
             "type": "command",
             "command": "sh ./bin/harnais garde-commande",
-            "timeout": 40
+            "timeout": 70
           }
         ]
       },
@@ -36,7 +36,7 @@
           {
             "type": "command",
             "command": "sh ./bin/harnais coffre",
-            "timeout": 20
+            "timeout": 70
           }
         ]
       },
@@ -46,12 +46,12 @@
           {
             "type": "command",
             "command": "sh ./bin/harnais consignes",
-            "timeout": 20
+            "timeout": 70
           },
           {
             "type": "command",
             "command": "sh ./bin/harnais contournement",
-            "timeout": 20
+            "timeout": 70
           }
         ]
       },
@@ -61,7 +61,7 @@
           {
             "type": "command",
             "command": "sh ./bin/harnais questions",
-            "timeout": 20
+            "timeout": 70
           }
         ]
       },
@@ -71,7 +71,7 @@
           {
             "type": "command",
             "command": "sh ./bin/harnais sous-agent",
-            "timeout": 20
+            "timeout": 70
           }
         ]
       },
@@ -81,7 +81,7 @@
           {
             "type": "command",
             "command": "sh ./bin/harnais droits",
-            "timeout": 30
+            "timeout": 60
           }
         ]
       },

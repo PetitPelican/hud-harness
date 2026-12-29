@@ -1,0 +1,37 @@
+# Nouveautés
+
+Ce qui change pour qui utilise le paquet. Un changement qui casse un usage existant est
+marqué **à savoir**.
+
+## 1.4.0
+
+- **Changer le profil d'un agent** : `harnais profil` montre ce qui change, l'écrit, et sait
+  revenir en arrière.
+- **À savoir** : un projet resté sur l'ancienne organisation de la mémoire n'est plus lu. Le
+  harnais le nomme et dit comment le convertir avec la 1.3.2.
+- **À savoir** : un dépôt sans mémoire n'est plus refusé au commit pour l'absence d'état ;
+  seul le contenu est jugé (secrets, conflits).
+- Une garde a une minute avant d'être coupée ; un poste chargé ne la fait plus sauter.
+- **À savoir** : le harnais n'impose plus de modèle aux sous-agents ; `HARNAIS_FORFAIT` n'a
+  plus d'effet.
+- Trois renvois de fin de tour retirés : la forme d'une question dans la todo, une décision
+  annoncée, un geste refusé par le mode auto.
+- Des réglages illisibles se disent en clair et ne sont plus réécrits.
+- Commandes retirées : `memoire`, `brain-migre`. Documentation refaite, plus courte.
+
+## 1.3
+
+- `harnais maj` met à jour plusieurs dossiers d'un coup et prouve chacun.
+- La sauvegarde des mémoires envoie vers un dépôt privé, après avoir tout relu.
+- Le code d'un dépôt imbriqué se juge contre la mémoire de l'agent.
+
+## 1.1 et 1.2
+
+- `harnais sauvegarde` : inventaire, préparation, restauration.
+
+## 1.0
+
+- Le paquet a son dépôt public, `PetitPelican/hud-harness`. `harnais adopte`,
+  `mise-a-niveau` et `bascule` déplacent un projet qui déclare l'ancienne adresse.
+- `harnais dis`, `harnais note`, `harnais passation`.
+- Les savoir-faire et les gardes d'un projet sont servis aussi sous Antigravity.

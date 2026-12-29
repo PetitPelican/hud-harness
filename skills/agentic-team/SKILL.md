@@ -65,9 +65,8 @@ tableau de bord vivant. Elle porte sa date en tête.
 
 ## Ce que le diagnostic lit
 
-- **La mémoire, par la même règle que le briefing** : `brain/`, l'organisation
-  d'avant (`.fact/` et `.mind/` en place, ou déportés dans `memoire/`), et les
-  projets à cheval entre les deux. À plusieurs agents, l'état de chacun est
+- **La mémoire, par la même règle que le briefing** : `brain/`, et les projets
+  restés sur l'ancienne organisation, nommés sans être lus. À plusieurs agents, l'état de chacun est
   cherché là où il vit — `brain/mind/<nom>/`, ou `agents/<nom>/` dans la forme
   « un dossier par agent » (0.18.0).
 - **Ce qui s'éparpille** (forme « un dossier par agent ») : une copie du code hors
@@ -90,11 +89,11 @@ verdict, parce que les suivants n'ont pas de sens tant qu'il n'est pas réglé :
 |---|---|---|
 | `GIT` | pas de dépôt git | `git init` — sans dépôt, aucune mémoire n'est cherchée |
 | `NEUF` | aucune mémoire | `harnais adopte`, à blanc puis `--go` |
-| `TRI` | taxonomie d'avant le 02/09/2026, ou tout dans `.mind/` | le tri à la main, puis `harnais adopte` ou `harnais mise-a-niveau` |
-| `AMBI` | `brain/` et l'organisation d'avant à la fois | `harnais mise-a-niveau` dit quoi trancher |
-| `AGT?` | des faits, aucun état d'agent | `harnais adopte --go` en `brain/` |
-| `MANQ` | un fichier de la mémoire manque | `harnais adopte --go` en `brain/` ; à la main sinon |
-| `BRCH` | rien ne déclare le paquet | `harnais adopte --go` |
+| `TRI` | l'ancienne organisation, que le harnais ne lit plus | `harnais mise-a-niveau` dit comment la convertir |
+| `AMBI` | `brain/` et l'ancienne organisation à la fois | comparer les deux, retirer l'ancienne |
+| `AGT?` | des faits, aucun état d'agent | `harnais mise-a-niveau --apply` |
+| `MANQ` | un fichier de la mémoire manque | `harnais mise-a-niveau --apply` |
+| `BRCH` | rien ne déclare le paquet | `harnais mise-a-niveau --apply` |
 | `HOOK` | câblé par des hooks locaux d'avant le paquet | déclarer le paquet, puis retirer les hooks locaux |
 | `INSC` | déclaré, pas inscrit : il ne se charge pas | `claude plugin install harnais@atelier --scope project`, dans le dossier |
 | `????` | les inscriptions n'ont pas pu être lues | rien n'est conclu — ce n'est pas un « inscrit ». Lire le fichier des inscriptions : `python3 -m json.tool ~/.claude/plugins/installed_plugins.json > /dev/null` doit sortir 0. S'il échoue, le fichier est abîmé : le restaurer depuis la sauvegarde de la dernière publication, ou réinscrire chaque dossier (`claude plugin install harnais@atelier --scope project`), puis relancer la vue |

@@ -1,8 +1,6 @@
 # -*- coding: utf-8 -*-
 """`harnais bascule` — BRANCHER UN AGENT SUR LE PAQUET, SANS LUI RETIRER SES GARDES.
 
-Port de `harnais/src/bascule.rs` (Rust, 0.12.8).
-
 POURQUOI CETTE SOUS-COMMANDE EXISTE, ET CE QU'ELLE RÉPARE. La recette d'avant
 disait « retire tout le bloc `hooks`, déclare le paquet ». Elle était juste
 pour six projets sur douze — ceux qui n'ont aucun garde propre — et FAUSSE
@@ -66,7 +64,6 @@ class Nature(object):
 
 
 def _alnum(c):
-    # `char::is_alphanumeric` du Rust (Alphabetic ou Numeric).
     return c.isalnum()
 
 
@@ -110,11 +107,8 @@ def _get(v, cle):
 
 
 def _swap_remove(d, cle):
-    """`Map::remove` de serde_json avec `preserve_order` est un `swap_remove` :
-    la DERNIÈRE clé prend la place de celle qu'on retire (mesuré sur le Rust
-    0.12.8 : `permissions`, dernière, remonte en tête quand `hooks` disparaît).
-    Un `dict.pop` ordinaire décalerait tout le reste, et le fichier écrit ne
-    serait plus le même octet."""
+    """La DERNIÈRE clé prend la place de celle qu'on retire (`permissions`, dernière,
+    remonte en tête quand `hooks` disparaît) : le reste du fichier ne bouge pas."""
     if cle not in d:
         return
     ordre = list(d)
@@ -203,7 +197,7 @@ def _file_name(p):
 
 
 def _erreur_io(e):
-    # Le texte de `io::Error` du Rust : « Permission denied (os error 13) ».
+    # Le texte d'une erreur d'E/S : « Permission denied (os error 13) ».
     if isinstance(e, UnicodeDecodeError):
         return "stream did not contain valid UTF-8"
     return "%s (os error %s)" % (e.strerror or "erreur", e.errno)

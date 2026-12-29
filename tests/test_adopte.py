@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Port des `#[test]` de `harnais/src/adopte.rs` (5 tests Rust, 5 tests ici)."""
+"""Les essais de `harnais adopte`."""
 import contextlib
 import io
 import os
@@ -215,7 +215,7 @@ class CasLimites(unittest.TestCase):
 
     def test_les_fichiers_a_poser_s_affichent_relatifs_au_projet(self):
         """Le rapport nomme `brain/fact/base.md`, pas le chemin absolu : c'est ce que
-        lit celui qui adopte (même sortie que le Rust 0.12.8)."""
+        lit celui qui adopte."""
         d = self.bac("court")
         tampon = io.StringIO()
         with contextlib.redirect_stdout(tampon):
@@ -225,8 +225,7 @@ class CasLimites(unittest.TestCase):
         self.assertNotIn(d + "/brain/fact/base.md", sortie, "le chemin absolu a été affiché")
 
     def test_une_memoire_a_cheval_arrete_l_adoption_en_code_2(self):
-        """Les DEUX arbres de mémoire : « Je m'arrête ici », code 2, et rien n'est posé
-        (Rust 0.12.8 : code 2, même texte)."""
+        """Les DEUX arbres de mémoire : « Je m'arrête ici », code 2, et rien n'est posé."""
         d = self.bac("cheval")
         for sous in [".fact", "brain/fact"]:
             os.makedirs(os.path.join(d, sous))
@@ -240,8 +239,8 @@ class CasLimites(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(d, ".claude/settings.json")),
                          "une migration interrompue a été complétée à l'aveugle")
 
-    def test_des_reglages_qui_ne_sont_pas_un_objet_sortent_en_101(self):
-        """Là où le Rust panique, le Python sort en 101 de même (Rust 0.12.8 : 101)."""
+    def test_des_reglages_qui_ne_sont_pas_un_objet_se_refusent_en_code_2(self):
+        """Ils se disent, et le fichier reste à l'octet."""
         d = self.bac("panique")
         os.makedirs(os.path.join(d, ".claude"))
         with open(os.path.join(d, ".claude/settings.json"), "w", encoding="utf-8") as h:
@@ -250,8 +249,10 @@ class CasLimites(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
             with self.assertRaises(SystemExit) as c:
                 adopte.main([d, "--go"])
-        self.assertEqual(c.exception.code, 101)
-        self.assertIn("panicked", err.getvalue())
+        self.assertEqual(c.exception.code, 2)
+        self.assertIn("n'est pas un objet JSON", err.getvalue())
+        with open(os.path.join(d, ".claude/settings.json"), encoding="utf-8") as h:
+            self.assertEqual(h.read(), "[1]")
 
 
 if __name__ == "__main__":

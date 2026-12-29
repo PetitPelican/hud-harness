@@ -4,20 +4,13 @@
 #     bash controles/vue-equipe.sh [binaire]            compare au témoin
 #     bash controles/vue-equipe.sh --figer [binaire]    refige depuis le programme
 #
-# TÉMOIN D'ORIGINE `rust` — le second, et le LISEZMOI dit pourquoi. Le premier,
-# figé le 11/09/2026 depuis `agentic-team.py` avant son retrait, gravait une
-# lecture FAUSSE : l'organisation d'avant seule, des réglages qui ne disent plus
-# rien depuis le paquet, et des conseils vers deux compétences disparues. Mesuré
-# le même jour sur le vrai atelier : 12 projets sur 13 « sans mémoire », dont
-# deux servis sous nos yeux. Le script n'existe plus : refiger depuis lui
-# graverait l'erreur. Ce témoin est donc un CLICHÉ DE RÉFÉRENCE, pas une preuve
-# d'équivalence. Ce qui prouve que la lecture est JUSTE : les essais du module
-# (un par verdict, chacun avec son témoin négatif) et, ici même, le verdict
-# ATTENDU de chaque projet, vérifié avant toute comparaison — et avant de figer.
+# Le verdict ATTENDU de chaque projet est vérifié avant toute comparaison, et
+# avant de figer : un cliché ne prouve pas que la lecture est juste.
 #
 # VERSION NEUTRALISÉE : le corpus inscrit et trace la version que le programme
 # annonce, et la sortie la remplace par <V>. Sinon chaque montée de version
 # changerait le témoin — et un témoin qu'on refige à chaque fois ne garde rien.
+# (« depuis la X.Y.Z » date une nouveauté : ce numéro-là reste écrit.)
 #
 # L'âge d'un état se compte en jours depuis AUJOURD'HUI : les dates du corpus
 # sont posées RELATIVEMENT au jour du passage (J-3, J-10, J-40). L'heure du
@@ -27,8 +20,8 @@
 #   conforme       brain/ servi ; CLAUDE.md qui IMPORTE le fichier nommant brain/
 #   equipe         agents/A et agents/B, l'état dans brain/mind/<nom> : la santé
 #                  ROUGE l'emporte, tâches réunies
-#   v1             .fact/ .mind/ en place, servi — informatif
-#   ancien         taxonomie d'avant (.memory/charter.md), état périmé (J-40)
+#   ancien-faits   .fact/ et .mind/, branché et servi : l'ancienne forme l'emporte
+#   ancien         .mind/ seul, état périmé (J-40), lisible sur la page
 #   ambigu         brain/ ET .fact/ : le harnais ne sert rien
 #   non-branche    rien ne déclare le paquet
 #   hooks-locaux   l'ancien câblage, sans le paquet
@@ -79,11 +72,11 @@ ecr "$Q/brain/mind/A/todo.md" "- [ ] !bas @user **Tu valides ?**\n"
 etat "$Q/brain/mind/B/state.md" "$(jour 1)" verte "avancer"
 ecr "$Q/brain/mind/B/todo.md" "- [>] travail de B\n- [ ] !moyen @Zoe **Zoe tranche ?**\n"
 
-P="$R/v1"; for f in base architecture stack rules; do ecr "$P/.fact/$f.md" "---\ncap: le cap de v1\n---\n"; done
+P="$R/ancien-faits"; for f in base architecture stack rules; do ecr "$P/.fact/$f.md" "---\ncap: le cap d'avant\n---\n"; done
 etat "$P/.mind/state.md" "$(jour 5)" orange "migrer un jour"; ecr "$P/.mind/todo.md" "\n"; git -C "$P" init -q; servi "$P"
 
 A="$R/ancien"; for f in state todo stack architecture rules; do ecr "$A/.mind/$f.md" "x\n"; done
-etat "$A/.mind/state.md" "$(jour 40)" orange "vieux"; ecr "$A/.memory/charter.md" "# charte\n"; git -C "$A" init -q
+etat "$A/.mind/state.md" "$(jour 40)" orange "vieux"; git -C "$A" init -q
 
 P="$R/ambigu"; brain "$P" ambigu; ecr "$P/.fact/base.md" "---\ncap: l'ancien\n---\n"; servi "$P"
 P="$R/non-branche"; brain "$P" x; regle "$P" "$nu"; trace "$P" "$V"; inscris "$P" "$V"
@@ -138,7 +131,7 @@ re_de() { printf '%s' "$1" | sed 's/[][\\.|()*+?^${}]/\\&/g'; }
 NR="$(re_de "$(natif "$R")")"; NS="$(re_de "$(natif "$S")")"
 neutre() { sed -E $DATES -e "s|$NR\\\\|<ATELIER>/|g" -e "s|$NS\\\\|<SORTIE>/|g" \
   -e "s|$NR|<ATELIER>|g" -e "s|$NS|<SORTIE>|g" \
-  -e "s|$R|<ATELIER>|g" -e "s|$S|<SORTIE>|g" -e "s|$VRE|<V>|g" \
+  -e "s|$R|<ATELIER>|g" -e "s|$S|<SORTIE>|g" -e "s|depuis la $VRE|depuis la @FIXE@|g" -e "s|$VRE|<V>|g" -e "s|@FIXE@|$V|g" \
   -e 's|relevé du [0-9]{2}/[0-9]{2}/[0-9]{4} à [0-9]{2}:[0-9]{2}|relevé du <DATE>|' \
   -e 's|\([0-9]+ projets, [0-9]+ Ko\)|(<N> projets, <K> Ko)|' \
   -e 's|^usage: .*|usage: <USAGE>|'; }
@@ -154,7 +147,7 @@ ecarts=0
 attendu() { local ligne; ligne="$(grep -F -- "── $1 " "$S/$3" | head -1)"
   if [[ "$ligne" == *"[$2]"* ]]; then echo "  ✓ $1 → [$2]"
   else echo "  ✗ $1 : attendu [$2], rendu : ${ligne:-<absent>}"; ecarts=$((ecarts+1)); fi; }
-for c in "conforme:OK  " "equipe:OK  " "v1:V1  " "ancien:TRI " "ambigu:AMBI" "non-branche:BRCH" \
+for c in "conforme:OK  " "equipe:OK  " "ancien-faits:TRI " "ancien:TRI " "ambigu:AMBI" "non-branche:BRCH" \
          "hooks-locaux:HOOK" "non-inscrit:INSC" "jamais-servi:SERV" "en-retard:RETD" "retard-ancien:RETD" \
          "inscription-vieille:MAJ " "sans-deny:DENY" "sans-agent:AGT?" "incomplet:MANQ" "surplus:TROP" \
          "neuf:NEUF" "sans-git:GIT "; do attendu "${c%%:*}" "${c#*:}" terminal.txt; done
@@ -167,28 +160,16 @@ if grep -qE '/agentic-(upgrade|sync)|agentic-team\.py' "$S/terminal.txt" "$S/pag
   echo "  ✗ un conseil renvoie à une commande disparue"; ecarts=$((ecarts+1))
 else echo "  ✓ aucun conseil ne renvoie à une commande disparue"; fi
 
-# DIVERGENCE VOULUE DU LOT 3.1 (plan approuvé le 20/12/2026) : une fiche naît
-# avec son premier fait, la jauge n'a plus de dénominateur — `faits 4/4` devient
-# `faits 4`. Appliquée côté TÉMOIN seulement, et seulement à ce motif ; elle
-# doit mordre (sinon le témoin a été refigé : retirer ce bloc).
-jauge_31() { sed -E 's/faits ([0-9]+)\/[0-9]+/faits \1/g'; }
-jauge_vue=$(cat "$T"/* 2>/dev/null | grep -cE 'faits [0-9]+/[0-9]+')
 for f in "$S"/*; do
   n=$(basename "$f")
   if [ "$MODE" = figer ]; then continue; fi
-  if neutre < "$f" | sans_private | cmp -s - <(sans_private < "$T/$n" | jauge_31); then echo "  ✓ $n"
-  else echo "  ✗ $n"; neutre < "$f" | sans_private | diff <(sans_private < "$T/$n" | jauge_31) - | head -14; ecarts=$((ecarts+1)); fi
+  if neutre < "$f" | sans_private | cmp -s - <(sans_private < "$T/$n"); then echo "  ✓ $n"
+  else echo "  ✗ $n"; neutre < "$f" | sans_private | diff <(sans_private < "$T/$n") - | head -14; ecarts=$((ecarts+1)); fi
 done
-if [ "$MODE" != figer ]; then
-  if [ "$jauge_vue" = 0 ]; then echo "  ✗ divergence du lot 3.1 sans objet : le témoin ne porte plus « faits N/M » — retirer jauge_31"; ecarts=$((ecarts+1))
-  else echo "  ✓ divergence du lot 3.1 déclarée : $jauge_vue ligne(s) de jauge « faits N/M » dans le témoin"; fi
-fi
 if [ "$MODE" = figer ]; then
   if [ "$ecarts" != 0 ]; then echo "REFUS de figer : $ecarts verdict(s) faux"; exit 1; fi
   rm -rf "$T"; mkdir -p "$T"
   for f in "$S"/*; do neutre < "$f" > "$T/$(basename "$f")"; done
-  { echo "origine: rust — la lecture d'avant était fausse, et son script est retiré (voir l'en-tête)"
-    git -C "$DEPOT" rev-parse HEAD; echo "programme: $V"; (cd "$DEPOT" && shasum py/vue.py); } > "$T/provenance.txt"
   echo "figé : $(ls "$T" | wc -l | tr -d ' ') fichiers"; exit 0
 fi
 if neutre < "$S/un-projet.txt" | cmp -s - "$T/terminal.txt"; then

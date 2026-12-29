@@ -1,51 +1,31 @@
 # -*- coding: utf-8 -*-
 """OÙ VIT LA MÉMOIRE D'UN PROJET — une seule autorité, pour tous.
 
-Port de `harnais/src/memoire.rs` (Rust, 0.12.8) ; le Rust gagne, ce module le
-suit à l'octet. Ce n'est pas un hook : c'est le module que les autres
-importent. Compté le 08/09/2026, **huit programmes** résolvaient chacun de leur
-côté l'emplacement de `.mind/` et `.fact/`. Tant qu'ils sont d'accord ça ne se
-voit pas ; le jour où l'emplacement change, un oublié ne proteste pas — il lit
-l'ancien endroit, le trouve vide, et se tait.
+Ce n'est pas un hook : c'est le module que les autres importent. Compté le
+08/09/2026, **huit programmes** résolvaient chacun de leur côté l'emplacement de
+la mémoire. Tant qu'ils sont d'accord ça ne se voit pas ; le jour où
+l'emplacement change, un oublié ne proteste pas — il lit l'ancien endroit, le
+trouve vide, et se tait.
 
-DEUX FORMES COEXISTENT, ET C'EST VOULU.
+DEUX FORMES SONT SERVIES.
 
-    en place   <projet>/.fact/ et <projet>/agents/<nom>/.mind/
-    déportée   <racine du dépôt>/memoire/ porte les deux
+    brain      <projet>/brain/fact/ et <projet>/brain/mind[/<nom>]/
+    équipe     <projet>/fact/, <projet>/shared/, <projet>/agents/<nom>/
 
-Un projet est déporté si — et seulement si — ce dossier existe.
+L'ANCIENNE ORGANISATION (`.fact/`, `.mind/`, `memoire/`) N'EST PLUS LUE depuis la
+1.4.0 (décision du 28/12/2026). Elle reste RECONNUE et NOMMÉE (`Forme.Ancienne`,
+`message_ancienne`) : un projet resté dessus doit l'apprendre à l'ouverture,
+jamais tomber dans un silence qui ressemble à « tout va bien ».
 
 LE REPÈRE EST `--git-common-dir`, JAMAIS `--show-toplevel`. Le second rend
 l'arbre de travail COURANT : appelé depuis les trois copies d'un projet il rend
-trois chemins, donc trois dossiers `memoire/`, et on aurait reconstruit avec
-l'outil censé réparer le défaut qu'il répare.
+trois chemins, donc trois mémoires.
 
-**fail-open** : toute erreur rend `None`, et l'appelant retombe sur la forme en
-place. Rendre `None` n'est PAS une erreur — c'est la réponse « ce projet n'est
-pas déporté ».
-
-MAIS CE `None` A COÛTÉ NEUF REPLIS. Mesuré le 10/09/2026 : `pour_agent()`
-rendait `None` POUR DIRE « en place », donc chaque appelant devait savoir ce que
-« en place » veut dire — donc le recomposer. Neuf recompositions en dur dans le
-programme, une vingtaine hors de lui, et **aucune** des neuf compétences
-n'appelait ce module. Le symptôme n'était pas la négligence des appelants :
-c'était la signature.
-
-D'OÙ `resous()`, qui rend TOUJOURS des chemins et une FORME NOMMÉE. Le `None` ne
-survit que pour « hors dépôt », la seule vraie absence de réponse. Et la forme
-cesse de se DEVINER : jusqu'ici huit endroits la déduisaient de la présence d'un
-dossier, et deux contrats d'état en dépendaient — déplacer ce dossier aurait
-fait retomber six projets sur un contrat qu'aucun ne remplit, et refusé tous
-leurs enregistrements dès le premier jour.
-
-CE MODULE EST SUR LE CHEMIN CHAUD DE CHAQUE HOOK : il n'importe que `os`, `sys`
-en tête ; `subprocess` (cher) et `json` ne se paient qu'à l'usage. Les chemins
-sont des `str` (pas de `pathlib`, qui coûte à l'import).
+`resous()` rend TOUJOURS une FORME NOMMÉE : elle ne se devine jamais de la
+présence d'un dossier.
 """
 import os
 import sys
-
-NOM = "memoire"
 
 # LA FORME CIBLE — décidée par le commanditaire le 10/09/2026, en même temps que les
 # mots. Un CERVEAU, plusieurs ESPRITS.
@@ -57,10 +37,8 @@ NOM = "memoire"
 #          <racine>/brain/mind/<nom>/        un esprit par agent
 #          <racine>/brain/workspace/         le carnet commun
 #
-# CE QUE ÇA SIMPLIFIE, et ce n'était pas prévu : le dossier est TOUJOURS à la
-# racine. « Déportée » cesse d'être une FORME — deux arbres à connaître, deux
-# branches dans chaque appelant — pour devenir une PROPRIÉTÉ : `brain/` a-t-il
-# son propre dépôt git ? Elle ne décide plus que d'une chose, où l'on commite.
+# Le dossier est TOUJOURS à la racine. `brain/` a-t-il son propre dépôt git ? Cela
+# ne décide que d'une chose, où l'on commite.
 BRAIN = "brain"
 
 _VUS = {}
@@ -130,7 +108,7 @@ def depart_defaut():
         return "."
 
 
-# ── arithmétique de chemins, à la manière de `Path` en Rust ─────────────────
+# ── arithmétique de chemins ──────────────────────────────────────────────
 
 def _composants(p):
     """Les composants d'un chemin, comme `Path::components()` : les séparateurs
@@ -184,21 +162,6 @@ def racine_depot(depart):
     return None
 
 
-def base(depart):
-    """`<racine>/memoire`, ou `None` si ce projet n'est pas déporté."""
-    r = racine_depot(depart)
-    if r is None:
-        return None
-    b = os.path.join(r, NOM)
-    return b if os.path.isdir(b) else None
-
-
-def base_projet(projet):
-    """Même chose quand on tient déjà la racine du projet — sans appeler git."""
-    b = os.path.join(str(projet), NOM)
-    return b if os.path.isdir(b) else None
-
-
 def arbre_courant(depart):
     """L'arbre de travail COURANT — celui d'où l'on parle."""
     return natif(git(depart, ["rev-parse", "--show-toplevel"]))
@@ -207,9 +170,8 @@ def arbre_courant(depart):
 def lot(depart):
     """`agents/<nom>` si l'agent en est un, sinon `""`.
 
-    LES DEUX REPÈRES NE SONT PAS INTERCHANGEABLES, et les confondre était le
-    défaut trouvé au banc le 08/09/2026 : la POSITION d'un agent se mesure dans
-    SON arbre de travail, l'IDENTITÉ du dépôt sur le dépôt principal.
+    La POSITION d'un agent se mesure dans SON arbre de travail, l'IDENTITÉ du
+    dépôt sur le dépôt principal : les confondre était le défaut du 08/09/2026.
     """
     a = arbre_courant(depart)
     if a is None:
@@ -239,17 +201,16 @@ class Forme(object):
     # hors-depot » et, à la ligne suivante, la racine du dépôt (audit § 6 ③).
     # Même comportement partout : seul le nom change.
     SansMemoire = "SansMemoire"
-    # v1 · `<projet>/.fact/` et `<projet>[/agents/<nom>]/.mind/`.
-    EnPlace = "EnPlace"
-    # v1 · `<racine>/memoire/` porte les deux, pour tous les arbres de travail.
-    Deportee = "Deportee"
-    # v2 · `<racine>/brain/` porte tout, mono comme multi. Une seule règle.
+    # L'ORGANISATION D'AVANT `brain/`, reconnue et plus servie : ni `fact` ni
+    # `mind`, `projet` nomme le dossier trouvé. Voir `message_ancienne`.
+    Ancienne = "Ancienne"
+    # `<racine>/brain/` porte tout, mono comme multi. Une seule règle.
     Brain = "Brain"
     # LES DEUX À LA FOIS. État qu'une migration interrompue laisse derrière
     # elle. On ne choisit PAS : un choix silencieux lit le mauvais fichier et se
     # tait. L'appelant décide quoi faire d'une ambiguïté nommée.
     Ambigue = "Ambigue"
-    # v3 · L'ÉQUIPE (décision du 14/10/2026 : un dossier par agent). Le dossier du
+    # L'ÉQUIPE (décision du 14/10/2026 : un dossier par agent). Le dossier du
     # projet EST la mémoire, avec son propre dépôt : `X/fact/`, `X/shared/`,
     # `X/agents/<nom>/` (badge, `state.md`, `todo.md`, et `code/`, la copie du
     # code de l'agent). Plus de `brain/` : ce qu'il portait monte d'un étage.
@@ -259,8 +220,7 @@ class Forme(object):
 _MOTS = {
     Forme.HorsDepot: "hors-depot",
     Forme.SansMemoire: "sans-memoire",
-    Forme.EnPlace: "en-place",
-    Forme.Deportee: "deportee",
+    Forme.Ancienne: "ancienne",
     Forme.Brain: "brain",
     Forme.Ambigue: "AMBIGUE",
     Forme.Equipe: "equipe",
@@ -272,12 +232,10 @@ def forme_mot(forme):
 
 
 def a_des_faits(forme):
-    """Vrai quand le projet a migré vers `.fact/` — ce que huit endroits
-    déduisaient chacun de leur côté."""
-    return forme in (Forme.EnPlace, Forme.Deportee, Forme.Brain, Forme.Ambigue, Forme.Equipe)
+    """Vrai quand la forme sépare les faits de l'état."""
+    return forme in (Forme.Brain, Forme.Ambigue, Forme.Equipe)
 
 
-# `Forme::mot(&self)` et `Forme::a_des_faits(&self)` du Rust : mêmes noms, sur la classe.
 Forme.mot = staticmethod(forme_mot)
 Forme.a_des_faits = staticmethod(a_des_faits)
 
@@ -289,7 +247,7 @@ class Resolution(object):
     le DÉPÔT QUI PORTE SES COMMITS, avec sa barre finale — c'est ce que `git
     diff --cached` rend, et c'est la seule forme contre laquelle une garde de
     commit peut comparer. Ce dépôt n'est PAS toujours la racine : c'est l'arbre
-    courant, la mémoire déportée, ou `brain/` quand il a son propre dépôt.
+    courant, ou `brain/` quand il a son propre dépôt.
     `base_des_prefixes` le nomme (audit § 6 ③ : ce texte disait « la racine du
     dépôt », et le contrat JSON ne nommait aucune base).
 
@@ -297,19 +255,18 @@ class Resolution(object):
 
     forme          une constante de `Forme`.
     racine         le dépôt PRINCIPAL — le même depuis tous ses arbres de
-                   travail. C'est lui qui décide où vit une mémoire déportée.
+                   travail. C'est lui qui décide où vit la mémoire.
     arbre          l'arbre de travail COURANT — celui d'où l'on parle. C'est LUI
                    qui donne les préfixes, parce que `git diff --cached` rend
                    des chemins relatifs à l'arbre courant. Les confondre ne se
                    voit que dans un worktree, et alors la garde compare des
                    chemins qui ne se rencontrent jamais.
-    projet         le dossier qui porte la mémoire (None hors forme).
+    projet         le dossier qui porte la mémoire (None hors forme) ; en forme
+                   ancienne, l'ancien dossier trouvé.
     lot            `agents/<nom>` — nu, c'est un identifiant.
     prefixe_lot    le même avec sa barre finale, ou vide. C'est un PRÉFIXE de
-                   chemin, et les deux ne s'échangent pas : `lot + ".mind"` sans
-                   la barre rend `agents/ios.mind`, qui ne désigne rien et ne
-                   proteste pas.
-    nom_agent      le NOM nu de l'agent (`Projet QA`), sans `agents/`. En v2 c'est
+                   chemin, et les deux ne s'échangent pas.
+    nom_agent      le NOM nu de l'agent (`Projet QA`), sans `agents/`. En `brain/` c'est
                    lui qui nomme le sous-dossier de `mind/` — `agents/` n'existe
                    plus dans le cerveau, il ne désigne que le dossier de
                    LANCEMENT dans le code.
@@ -318,15 +275,10 @@ class Resolution(object):
                    personne à qui écrire, et un dossier vide se lirait comme un
                    carnet muet.
     brain_autonome `brain/` a-t-il son PROPRE dépôt git ? Ne décide plus que d'une
-                   chose : où l'on commite la mémoire. C'est ce qui reste de
-                   « déportée » une fois que ce n'est plus une forme.
+                   chose : où l'on commite la mémoire.
     prefixe_mind   L'ESPRIT VU DEPUIS LE DÉPÔT QUI PORTE LES COMMITS — avec barre
-                   finale. Il existe parce que `mind_guard` le composait à la
-                   main (`lot + ".mind/state.md"`) : sur un arbre migré vers
-                   `brain/` ce nom ne désigne plus rien, et le contrôle de
-                   lisibilité laissait passer un `state.md` sans en-tête sans un
-                   mot. Mesuré le 10/09/2026. Même défaut que `prefixe_fact`
-                   réparait, à un dossier près.
+                   finale. Composé à la main, il visait un nom qui n'existait
+                   plus et laissait passer un état sans en-tête (10/09/2026).
     """
     __slots__ = ("forme", "racine", "arbre", "projet", "lot", "prefixe_lot",
                  "nom_agent", "fact", "mind", "workspace", "brain_autonome",
@@ -368,10 +320,8 @@ class Resolution(object):
             return self.projet
         if self.forme == Forme.Brain and self.brain_autonome:
             return self.projet
-        if self.forme in (Forme.Brain, Forme.EnPlace):
+        if self.forme == Forme.Brain:
             return self.arbre
-        if self.forme == Forme.Deportee:
-            return os.path.join(self.racine, NOM) if self.racine is not None else None
         return None
 
     def workspace_prevu(self):
@@ -381,47 +331,86 @@ class Resolution(object):
         ce qu'il faut pour lire. Pour CRÉER, il faut l'emplacement prévu, et
         c'est ce que cette fonction rend.
 
-        DÉFAUT MESURÉ le 10/09/2026 par l'audit. Cette règle existait en DEUX
-        exemplaires : ici, qui connaît les trois formes, et dans `carnet`, qui
-        n'en connaissait que deux — `memoire/equipe` et `equipe`. Sur un projet
-        en `brain/`, `equipe-amorce` créait donc le carnet à la racine pendant
-        que le résolveur le cherchait dans le cerveau : **le carnet naissait
-        invisible**, et rien ne le disait. Une seule vérité, ici.
+        Une seule règle, ici : écrite aussi dans `carnet`, elle avait créé un
+        carnet que le résolveur ne voyait pas (10/09/2026). Sans mémoire servie,
+        pas d'emplacement : un carnet créé là n'aurait aucun lecteur.
         """
         if self.forme == Forme.Equipe:
             return os.path.join(self.projet, "shared") if self.projet is not None else None
         if self.forme == Forme.Brain:
             # Le cerveau range le commun avec le reste du commun.
             return os.path.join(self.projet, "workspace") if self.projet is not None else None
-        if self.forme == Forme.Deportee:
-            # Déportée : à côté de la mémoire, pas à côté du code.
-            return os.path.join(self.projet, "equipe") if self.projet is not None else None
-        if self.forme in (Forme.EnPlace, Forme.HorsDepot, Forme.SansMemoire):
-            return os.path.join(self.racine, "equipe") if self.racine is not None else None
-        # AMBIGUË : deux arbres cohabitent, on ne choisit pas. Créer un carnet
-        # ici, c'est en créer un que l'autre arbre ne verra pas.
         return None
 
 
-def _prefixe(p, racine):
-    r = _strip_prefix(p, racine)
-    if not r:
-        return ""
-    return os.sep.join(r) + "/"
+# ── L'ANCIENNE ORGANISATION : reconnue, nommée, jamais lue ─────────────────
+
+def _isdir(*p):
+    return os.path.isdir(os.path.join(*p))
 
 
-def porteur_des_faits(depart, racine):
-    """Le premier ancêtre qui porte un `.fact/`, sans jamais sortir du dépôt."""
+def anciens_faits(depart, arbre, racine):
+    """L'ancien dossier de FAITS — `.fact/` en remontant jusqu'à l'arbre de
+    travail, ou l'ancienne `memoire/` à la racine —, sinon None. Un dossier
+    `memoire/` quelconque ne compte pas : il doit porter l'ancienne forme."""
     p = str(depart)
     while True:
-        if os.path.isdir(os.path.join(p, ".fact")):
-            return p
-        if p == racine:
-            return None
+        if _isdir(p, ".fact"):
+            return os.path.join(p, ".fact")
         q = os.path.dirname(p)
-        if not q or q == p:
+        if p == arbre or not q or q == p:
+            break
+        p = q
+    m = os.path.join(racine, "memoire")
+    if _isdir(m, ".fact") or _isdir(m, ".mind"):
+        return m
+    try:
+        noms = os.listdir(os.path.join(m, "agents"))
+    except OSError:
+        noms = []
+    return m if any(_isdir(m, "agents", n, ".mind") for n in noms) else None
+
+
+def ancien_etat(depart, arbre):
+    """Un `.mind/` qui porte un état, en remontant jusqu'à l'arbre de travail."""
+    p = str(depart)
+    while True:
+        d = os.path.join(p, ".mind")
+        if any(os.path.isfile(os.path.join(d, n)) for n in ("state.md", "todo.md")):
+            return d
+        q = os.path.dirname(p)
+        if p == arbre or not q or q == p:
             return None
         p = q
+
+
+# La dernière version qui convertit l'ancienne organisation.
+VERSION_QUI_CONVERTIT = "1.3.2"
+
+
+def message_ancienne(res, depuis=None):
+    """CE QU'ON DIT D'UN PROJET RESTÉ SUR L'ANCIENNE ORGANISATION — les mêmes mots
+    partout (briefing, diagnostic, vue, adoption, mise à niveau). Des lignes."""
+    import adopte
+    import socle
+    d = str(res.projet)
+    vu = socle.chemin_affiche(depuis or res.racine or os.path.dirname(d), d)
+    l = ["Ce projet garde sa mémoire dans `%s/`, l'ancienne organisation. Le harnais ne la lit" % vu,
+         "plus depuis la 1.4.0 : ni cap, ni état, ni tâches, ni garde de la mémoire.",
+         "Rien n'y a été touché. La convertir en `brain/`, sessions du projet arrêtées :"]
+    if os.path.basename(d) == ".mind":
+        # À la racine du dépôt : l'état d'un agent garde son nom.
+        de = socle.chemin_affiche(res.racine or os.path.dirname(d), d)
+        nom = "/" + res.nom_agent if res.nom_agent else ""
+        l += ["    mkdir -p brain%s && git mv '%s' 'brain/mind%s'" % ("/mind" if nom else "", de, nom),
+              "    harnais adopte --go        (pose les faits, qu'elle n'avait pas)"]
+    else:
+        l += ["    git clone --depth 1 -b v%s https://github.com/%s <dossier temporaire>"
+              % (VERSION_QUI_CONVERTIT, adopte.DEPOT),
+              "    sh <dossier temporaire>/bin/harnais mise-a-niveau <ce projet>",
+              "la %s est la dernière version qui convertit ; elle montre d'abord,\n    `--apply --agents-arretes` écrit."
+              % VERSION_QUI_CONVERTIT]
+    return l
 
 
 def porteur_equipe(depart):
@@ -487,14 +476,9 @@ def resous_depuis(ou_git, depart):
     des dépôts différents, et alors on juge le mauvais index en silence.
     """
     ou_git, depart = str(ou_git), str(depart)
-    # CANONICALISÉE, comme `arbre` et `deportee` plus bas. C'est la MÊME
-    # divergence, sur le champ qui l'avait échappé : `racine_depot()` rend ce que
-    # git écrit, et tout le reste de la résolution passe par `canonicalize()`.
-    # Deux orthographes du même dossier dans une seule structure, et celle du
-    # carnet d'équipe se composait sur la mauvaise. Défaut mesuré le 10/09/2026
-    # par la chaîne de construction, sur Windows : le témoin du carnet attendait
-    # `\\?\C:\…\equipe` et recevait `C:/…\equipe`. macOS ne pouvait pas le voir —
-    # les deux orthographes y coïncident, et c'est ce qui a laissé passer le champ.
+    # CANONICALISÉE, comme `arbre` : git écrit `C:/…`, le système `C:\\…`. Deux
+    # orthographes du même dossier dans une seule structure ne se comparent pas
+    # (mesuré le 10/09/2026 sur Windows, sur le carnet d'équipe).
     racine = racine_depot(ou_git)
     if racine is None:
         # UN ARBRE DE TRAVAIL D'UN DÉPÔT NU N'A PAS DE DÉPÔT PRINCIPAL, ET IL EST
@@ -507,28 +491,22 @@ def resous_depuis(ou_git, depart):
         # principal, c'est l'arbre courant qui en tient lieu.
         racine = arbre_courant(ou_git)
         if racine is None:
+            ici = _canon(depart) or depart
+            vieux = anciens_faits(ici, ici, ici) or ancien_etat(ici, ici)
+            if vieux is not None:
+                return Resolution(forme=Forme.Ancienne, projet=vieux)
             return Resolution()
     racine = _canon(racine) or racine
     # L'arbre courant sert à TOUTE l'arithmétique de chemins ; la racine ne sert
-    # qu'à trouver la mémoire déportée. Hors worktree les deux coïncident, et
+    # qu'à trouver la mémoire. Hors worktree les deux coïncident, et
     # c'est ce qui rend la confusion invisible onze fois sur douze.
     a = arbre_courant(ou_git)
     arbre = (_canon(a) if a is not None else None) or racine
     l = lot(depart)
     lp = l + "/" if l else ""
-    # CANONICALISÉ, comme `arbre`. `racine_depot()` rend ce que git écrit — sous
-    # Windows `C:/x/y`, avec des barres obliques — tandis que tout le reste d'ici
-    # passe par `canonicalize()`, qui rend `\\?\C:\x\y`. Les deux désignent le
-    # même dossier et Rust les lit toutes deux, mais elles ne sont PAS ÉGALES : un
-    # `strip_prefix` entre les deux ne mord pas, et rien ne le signale. Trouvé
-    # par la chaîne de construction, sur Windows seulement — le portage diverge
-    # sur les bords, jamais au milieu.
-    b0 = base(ou_git)
-    deportee = (_canon(b0) or b0) if b0 is not None else None
-
     depart_c = _canon(depart) or depart
 
-    # ── v3 · L'ÉQUIPE ───────────────────────────────────────────────────────
+    # ── L'ÉQUIPE ────────────────────────────────────────────────────────────
     # AVANT TOUT LE RESTE, et sur la POSITION de l'agent, pas sur le dépôt où git
     # tourne : un `git commit` lancé dans `code/` parle depuis le dépôt du code,
     # mais l'agent est toujours dans son dossier. La mémoire a TOUJOURS son
@@ -553,25 +531,19 @@ def resous_depuis(ou_git, depart):
             lot=le, prefixe_lot=le + "/" if le else "", nom_agent=n,
             racine=racine, arbre=arbre)
 
-    en_place = porteur_des_faits(depart_c, arbre)
+    vieux = anciens_faits(depart_c, arbre, racine)
     nom = l.rsplit("/", 1)[-1]
 
     # ── L'ANCIEN ET LE NEUF EN MÊME TEMPS ? ─────────────────────────────────
-    # La question se pose AVANT de choisir lequel lire : c'est ce qu'une
-    # migration interrompue laisse derrière elle, et servir l'un des deux
-    # servirait l'état d'hier, sans un mot.
-    #
-    # ELLE NE PORTE QUE SUR v1 CONTRE v2. À l'intérieur de v1, `memoire/` et un
-    # `.fact/` résiduel cohabitent LÉGITIMEMENT — le déport ne supprime pas
-    # l'ancien dossier, et la règle « le déporté gagne » est établie depuis le
-    # 08/09. Le contrôle différentiel l'a dit tout de suite quand je l'ai élargie
-    # de trop : deux briefings ont cessé de trouver leurs faits.
+    # La question se pose AVANT de choisir : c'est ce qu'une migration
+    # interrompue laisse derrière elle, et servir l'un des deux servirait
+    # peut-être l'état d'hier, sans un mot.
     cerveau = os.path.join(racine, BRAIN)
-    if os.path.isdir(cerveau) and (deportee is not None or en_place is not None):
-        return Resolution(forme=Forme.Ambigue, lot=l, prefixe_lot=lp, nom_agent=nom,
+    if os.path.isdir(cerveau) and vieux is not None:
+        return Resolution(forme=Forme.Ambigue, projet=vieux, lot=l, prefixe_lot=lp, nom_agent=nom,
                           racine=racine, arbre=arbre)
 
-    # ── v2 · LE CERVEAU ─────────────────────────────────────────────────────
+    # ── LE CERVEAU ──────────────────────────────────────────────────────────
     # Une seule règle, mono comme multi.
     if os.path.isdir(cerveau):
         c = _canon(cerveau) or cerveau
@@ -594,110 +566,23 @@ def resous_depuis(ou_git, depart):
             lot=l, prefixe_lot=lp, nom_agent=nom,
             racine=racine, arbre=arbre)
 
-    if deportee is not None:
-        # DÉPORTÉE. Les chemins de commit visent le dépôt de MÉMOIRE, pas celui du
-        # code : le préfixe y est donc nu, sans le lot.
-        b = deportee
-        w = os.path.join(b, "equipe")
-        return Resolution(
-            forme=Forme.Deportee,
-            fact=os.path.join(b, ".fact"),
-            mind=os.path.join(b, l, ".mind") if l else os.path.join(b, ".mind"),
-            projet=b,
-            prefixe_projet="",
-            prefixe_fact=".fact/",
-            prefixe_mind=lp + ".mind/",
-            lot=l, prefixe_lot=lp, nom_agent=nom,
-            workspace=w if os.path.isdir(w) else None,
-            brain_autonome=os.path.exists(os.path.join(b, ".git")),
-            racine=racine, arbre=arbre)
+    vieux = vieux or ancien_etat(depart_c, arbre)
+    if vieux is not None:
+        return Resolution(forme=Forme.Ancienne, projet=vieux, lot=l, prefixe_lot=lp,
+                          nom_agent=nom, racine=racine, arbre=arbre)
 
-    if en_place is not None:
-        p = en_place
-        return Resolution(
-            forme=Forme.EnPlace,
-            prefixe_projet=_prefixe(p, arbre),
-            prefixe_fact=_prefixe(p, arbre) + ".fact/",
-            prefixe_mind=lp + ".mind/",
-            fact=os.path.join(p, ".fact"),
-            mind=os.path.join(arbre, l, ".mind"),
-            projet=p, lot=l, prefixe_lot=lp, nom_agent=nom,
-            workspace=None, brain_autonome=False,
-            racine=racine, arbre=arbre)
-    # Un dépôt sans `.fact/` : forme d'AVANT la migration. Les chemins sont rendus
-    # quand même — l'appelant doit pouvoir dire « cherché ici, absent », jamais
-    # rester muet.
+    # UN DÉPÔT SANS MÉMOIRE. L'emplacement PRÉVU est rendu quand même : l'appelant
+    # doit pouvoir dire « cherché ici, absent », jamais rester muet.
     return Resolution(
         forme=Forme.SansMemoire,
-        mind=os.path.join(arbre, l, ".mind"),
-        fact=None,
-        projet=None,
-        prefixe_projet="",
-        prefixe_fact="",
-        prefixe_mind=lp + ".mind/",
+        mind=os.path.join(cerveau, "mind", nom) if nom else os.path.join(cerveau, "mind"),
+        prefixe_mind=BRAIN + "/mind/" + (nom + "/" if nom else ""),
         lot=l, prefixe_lot=lp, nom_agent=nom,
-        workspace=None, brain_autonome=False,
         racine=racine, arbre=arbre)
 
 
-def pour_agent(depart):
-    """`(mind, fact)` pour l'agent qui parle — ou `(None, None)` si en place."""
-    b = base(depart)
-    if b is None:
-        return (None, None)
-    l = lot(depart)
-    mind = os.path.join(b, l, ".mind") if l else os.path.join(b, ".mind")
-    return (mind, os.path.join(b, ".fact"))
-
-
-def pour_projet(projet):
-    """`(fact, [(nom, mind)])` — la vue de tout le projet, pour les tableaux.
-
-    `nom` vaut None pour l'état du projet lui-même (mono-agent). Rend
-    `(None, None)` quand le projet n'est pas déporté."""
-    b = base_projet(projet)
-    if b is None:
-        return (None, None)
-    fact = os.path.join(b, ".fact")
-    etats = []
-    ag = os.path.join(b, "agents")
-    if os.path.isdir(ag):
-        try:
-            noms = sorted(os.listdir(ag))   # `sorted()` : par chaîne, même parent donc par nom
-        except OSError:
-            noms = []
-        for n in noms:
-            m = os.path.join(ag, n, ".mind")
-            if os.path.isdir(m):
-                etats.append((n, m))
-    if not etats and os.path.isdir(os.path.join(b, ".mind")):
-        etats.append((None, os.path.join(b, ".mind")))
-    return (fact if os.path.isdir(fact) else None, etats if etats else None)
-
-
-def main(args):
-    """`harnais memoire [depart]` — rend la résolution en JSON, pour la comparer
-    à celle de Python. C'est un instrument, pas un hook."""
-    import json
-    depart = args[0] if args else depart_defaut()
-    mind, fact = pour_agent(depart)
-    pf, pe = pour_projet(depart)
-    etats = None if pe is None else [[n, m] for (n, m) in pe]
-    sys.stdout.write(json.dumps({
-        "racine_depot": racine_depot(depart),
-        "base":         base(depart),
-        "base_projet":  base_projet(depart),
-        "arbre":        arbre_courant(depart),
-        "lot":          lot(depart),
-        "mind":         mind,
-        "fact":         fact,
-        "projet_fact":  pf,
-        "projet_etats": etats,
-    }, ensure_ascii=False, separators=(",", ":")) + "\n")
-
-
 def _debug_str(s):
-    """`format!("{:?}", &str)` de Rust : entre guillemets, `"` `\\` `\\n` `\\r`
+    """Une chaîne entre guillemets, `"` `\\` `\\n` `\\r`
     `\\t` `\\0` échappés ; tout ce qui n'est pas imprimable, et les marques
     d'extension de graphème, en `\\u{xxxx}`. L'apostrophe n'est pas échappée."""
     sortie = ['"']
@@ -724,7 +609,7 @@ def _debug_str(s):
             if unicodedata is None:
                 import unicodedata
             cat = unicodedata.category(c)
-            # Non imprimables (Rust `is_printable`) et Grapheme_Extend (Mn, Me, et
+            # Non imprimables et Grapheme_Extend (Mn, Me, et
             # les quelques Mc qui en font partie) : `\u{…}`. APPROCHÉ pour les
             # points de code rares ; exact sur les chemins d'un poste.
             if cat in ("Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp", "Zs", "Mn", "Me"):
@@ -738,18 +623,11 @@ def _debug_str(s):
 def resolution_json(args):
     """LA RÉSOLUTION ENTIÈRE, EN JSON — pour les outils du poste.
 
-    `memoire` existe déjà et rend un contrat d'AVANT `brain/`, que le contrôle
-    différentiel compare octet pour octet à la version Python. Y ajouter des
-    champs le ferait échouer pour une bonne raison ; on ajoute donc une porte, on
-    ne déforme pas l'ancienne.
+    Elle existe pour que les outils du poste cessent de recomposer les chemins à la
+    main : ils rendaient « mémoire absente » sur un projet qui en avait une.
 
-    Elle existe pour que les outils du poste — `claude-projets`, les pages du
-    tailnet — cessent de recomposer `<projet>/.fact` à la main. Ils rendaient
-    « mémoire absente » sur un projet migré, ce qui est la forme la plus
-    dangereuse de faux : un tableau de bord vide se lit comme un projet vide.
-
-    Le gabarit est celui du Rust, à l'octet : les chaînes y sont écrites avec
-    `{:?}` (le `Debug` de Rust), pas avec un sérialiseur JSON.
+    Les chaînes y sont écrites par `_debug_str`, pas par un sérialiseur JSON :
+    le témoin compare à l'octet.
     """
     if args:
         d = args[0]

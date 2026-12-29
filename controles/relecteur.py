@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """LA BOUCLE DU RELECTEUR, de bout en bout.
 
-Ce n'est plus un contrôle différentiel : le relecteur n'existe QUE dans la
-version Rust. C'est donc un contrôle de comportement, et chaque assertion porte
+Un contrôle de comportement : chaque assertion porte
 son contraire — un dispositif qui ne se déclenche jamais passerait sinon pour
 un dispositif qui n'a rien trouvé.
 
@@ -17,7 +16,6 @@ S = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else "/tmp/relecteur")/"relec"
 temoins.efface(S); S.mkdir(parents=True)   # Windows : voir temoins.efface
 ICI = pathlib.Path(__file__).resolve().parent
 RS = os.environ.get("HARNAIS_BIN") or str(ICI.parent/"bin"/"harnais")
-FAUX = str(ICI/"faux-bin")
 AUJ = datetime.date.today().isoformat()
 T0 = 1700000000
 
@@ -35,25 +33,22 @@ def bac(nom, todo):
     (data/"rechutes.md").write_text("# x\n\n- **une ligne**\n")
     g = lambda *a: subprocess.run(["git","-C",str(d)]+list(a), capture_output=True, text=True)
     g("init","-q","-b","main"); g("config","user.name","M"); g("config","user.email","m@x")
-    for p, t in ((d/".fact/base.md", "---\ncap: c\n---\n"),
-                 (d/".mind/state.md", "---\nmaj: %s\nsante: v\njalon: J\n---\n" % AUJ),
-                 (d/".mind/todo.md", todo)):
+    for p, t in ((d/"brain/fact/base.md", "---\ncap: c\n---\n"),
+                 (d/"brain/mind/state.md", "---\nmaj: %s\nsante: v\njalon: J\n---\n" % AUJ),
+                 (d/"brain/mind/todo.md", todo)):
         p.parent.mkdir(parents=True, exist_ok=True); p.write_text(t)
     g("add","-A"); g("commit","-q","-m","socle")
-    os.utime(d/".mind/todo.md", (T0, T0))
+    os.utime(d/"brain/mind/todo.md", (T0, T0))
     return d, data
 
 juge_mode = ["aucun"]
 
 def tour(d, data, n=0):
     e = dict(os.environ)
-    e["PATH"] = FAUX + ":" + e["PATH"]
     e["CLAUDE_PLUGIN_DATA"] = str(data); e["CLAUDE_PROJECT_DIR"] = str(d)
-    fx = data/"rappels.json"; fx.write_text("{}")
-    e["FAUX_RAPPELS"] = str(fx); e["FAUX_JOURNAL"] = "/dev/null"
     e["HARNAIS_RELECTURE_SIMULEE"] = juge_mode[0]
     if n:
-        t = d/".mind"/"todo.md"; t.write_text(t.read_text()); os.utime(t, (T0+n, T0+n))
+        t = d/"brain/mind/todo.md"; t.write_text(t.read_text()); os.utime(t, (T0+n, T0+n))
     r = subprocess.run([RS, "attente"], cwd=str(d), input=json.dumps({"session_id":"s"}),
                        capture_output=True, text=True, env=e)
     return r.returncode, r.stderr

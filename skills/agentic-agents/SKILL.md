@@ -164,9 +164,6 @@ brain/fact/roles.md         ->  qui tient quoi, et les zones partagées
 brain/workspace/            ->  le carnet d'équipe, AMORCÉ
 ```
 
-Dans l'organisation d'avant, la même opération range l'état dans
-`agents/<nom>/.mind/`, `roles.md` dans `.fact/` et le carnet dans `equipe/`.
-
 **Ce que le paquet supprime, et c'était l'étape la plus fragile.** Avant, chaque
 agent recevait une copie des déclarations de hooks, dont chaque chemin devait
 être repointé vers la source commune deux crans plus haut. **Cette étape
@@ -222,7 +219,7 @@ main, et ce sont eux qui sont testés.
 ## Marche à suivre
 
 ```bash
-# 1. le projet doit déjà avoir ses faits (brain/fact/ ou .fact/) — sinon :
+# 1. le projet doit déjà avoir ses faits (brain/fact/) — sinon :
 harnais adopte --go
 
 # 2. à blanc, toujours — le premier nommé hérite de l'état existant
@@ -233,12 +230,8 @@ harnais equipe --project-root . --agents "OPS,PO" --apply
 ```
 
 Le programme est celui du paquet, le même sur tout système — le
-briefing d'un projet en donne le chemin exact. Depuis le 12/10/2026 c'est du
-Python (3.9 au moins), lancé par `bin/harnais` ; l'ancien script qui échouait en
-silence sur un Windows sans interpréteur avait laissé place à un binaire Rust
-(11/09/2026), puis le programme est revenu en Python. La différence avec le script
-d'avant : le lanceur, lui, **dit** quand il ne trouve pas de Python au lieu de se
-taire.
+briefing d'un projet en donne le chemin exact. C'est du Python
+(3.9 au moins), lancé par `bin/harnais`, qui **dit** quand il n'en trouve pas.
 
 ## Les choses qui restent à la main
 

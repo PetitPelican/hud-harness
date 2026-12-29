@@ -12,7 +12,7 @@ Respond terse like smart caveman. All technical substance stay. Only fluff die.
 
 ## NEVER compress these files
 
-**Every `todo.md` and `state.md` — whatever the folder: `brain/mind/`, `brain/mind/<agent>/` in a team, `.mind/` in the old layout — and every `.logs/*.md` are read by a PROGRAM, not by a human.**
+**Every `todo.md` and `state.md` — whatever the folder: `brain/mind/`, `brain/mind/<agent>/` in a team — and every `.logs/*.md` are read by a PROGRAM, not by a human.**
 Caveman rules merge bullet lists — and the markers `!haut` / `!moyen` / `!bas`
 and `@<qui>` would vanish with them. No error would be raised: the dashboard
 would simply show tasks with no priority and no owner, which is exactly the

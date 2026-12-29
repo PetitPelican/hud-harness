@@ -11,7 +11,7 @@ Trois conséquences, et aucune ne se voyait :
 
   · publier une version du paquet ne change RIEN pour onze projets sur douze ;
   · six projets portent une copie de `briefing.py` de 410 lignes, contre 731 en
-    vigueur — soit une version qui n'a jamais entendu parler de `.fact/` ;
+    vigueur — soit une version qui n'a jamais entendu parler des faits ;
   · le modèle d'agent du starter pointe sur ces copies : **tout agent monté
     aujourd'hui naît sourd**, et rien ne le dit.
 
@@ -54,8 +54,8 @@ G, J, R, D, B, X = "\033[32m", "\033[33m", "\033[31m", "\033[2m", "\033[1m", "\0
 
 # La MARQUE d'un briefing d'aujourd'hui. On ne compare pas des lignes — un
 # fichier peut grossir pour vingt raisons — on cherche la fonction qui résout
-# les deux racines, celle qui est apparue avec `.fact/`. Un fichier qui ne la
-# porte pas ne peut pas servir un projet migré, quelle que soit sa taille.
+# les deux racines, absente des copies les plus vieilles. Un fichier qui ne la
+# porte pas ne sert pas les faits d'un projet, quelle que soit sa taille.
 # La MARQUE ne sert plus de mesure d'écart entre deux Python : elle sert à
 # reconnaître une COPIE SURVIVANTE et à dire si elle est périmée. Le 10/09/2026
 # (lot 1) le repli Python a été supprimé du dépôt et du poste ; la référence
@@ -254,19 +254,19 @@ def main():
     # on confronte la liste de ce fichier à celle du programme. Si elles
     # divergent, tout ce qui suit est jugé avec la mauvaise définition de
     # « fichier du harnais » — et le verdict serait faux sans en avoir l'air.
-    rust, motif = liste_du_programme()
-    if rust is None:
+    dits, motif = liste_du_programme()
+    if dits is None:
         print("  %s⚠ %s%s" % (R, motif, X))
         return 2
-    if rust != tuple(sorted(NOMS_HARNAIS)):
-        manque_ici = sorted(set(rust) - set(NOMS_HARNAIS))
-        manque_la = sorted(set(NOMS_HARNAIS) - set(rust))
+    if dits != tuple(sorted(NOMS_HARNAIS)):
+        manque_ici = sorted(set(dits) - set(NOMS_HARNAIS))
+        manque_la = sorted(set(NOMS_HARNAIS) - set(dits))
         print("  %s⚠ les deux listes de fichiers du harnais ont DIVERGÉ : "
               "absent(s) ici %s · absent(s) du programme %s%s"
               % (R, manque_ici or "—", manque_la or "—", X))
         return 2
     print("  %sles deux listes du harnais s'accordent — %d noms confrontés%s"
-          % (D, len(rust), X))
+          % (D, len(dits), X))
 
     # UN ATELIER ABSENT N'EST NI BON NI MAUVAIS : rien n'a été jugé, et le banc
     # doit le lire comme tel (code 77), pas comme un écart ni comme un « ✓ ».

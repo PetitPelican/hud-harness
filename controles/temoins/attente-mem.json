@@ -1,10 +1,10 @@
 {
  "controle": "attente-mem",
- "gele_le": "2026-09-26",
- "commit_depot": "e3cc1945f606eec0b43feb2edc6bf86601bd9eb0",
- "origine": "rust",
+ "gele_le": "2026-12-29",
+ "commit_depot": "fcf6f99da239b6bf3c62428f7722febe9929e9af",
  "sources": {
-  "harnais/target/release/harnais": "0124056191a1faac"
+  "py/attente.py": "52de3da93d082412",
+  "py/usage.py": "90a1caeeaa6aa881"
  },
  "contre_exemple": [
   "garde qui mord",

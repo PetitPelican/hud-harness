@@ -1,11 +1,8 @@
 #!/bin/bash
-# LE MÉNAGE EN RUST RELU CONTRE LE TÉMOIN FIGÉ DU PYTHON.
+# LE MÉNAGE RELU CONTRE SON TÉMOIN FIGÉ.
 #
-#     bash controles/menage.sh [binaire]
-#
-# Le témoin (`temoins/menage/`) a été produit par `agentic-clean.py` le
-# 11/09/2026, AVANT son retrait — voir `provenance.txt`. Le script Python
-# n'existe plus : ce témoin est la seule mémoire de ce qu'il rendait.
+#     bash controles/menage.sh [binaire]             compare au témoin
+#     bash controles/menage.sh --figer [binaire]     refait le témoin : relire son `git diff`
 #
 # Quatre régimes : tout l'atelier à blanc, un projet à mémoire, un projet
 # sans rien à dire, et un `--apply` dont on compare AUSSI l'arbre restant —
@@ -13,6 +10,7 @@
 # Et un contre-exemple : le même rapport, un octet changé, DOIT différer.
 set -u
 ICI="$(cd "$(dirname "$0")" && pwd)"; DEPOT="$(dirname "$ICI")"
+MODE=compare; if [ "${1:-}" = "--figer" ]; then MODE=figer; shift; fi
 B="${1:-${HARNAIS_BIN:-$DEPOT/bin/harnais}}"
 T="$ICI/temoins/menage"; C="$(mktemp -d)/corpus"; S="$(mktemp -d)"
 ecarts=0
@@ -34,6 +32,7 @@ bash "$ICI/corpus-menage.sh" "$C" > /dev/null
 "$B" menage --projet "$C/propre" 2>&1 | fins > "$S/propre.txt"
 "$B" menage --projet "$C/pnpm" --apply 2>&1 | fins > "$S/pnpm-apply.txt"
 (cd "$C/pnpm" && find . -path ./.git -prune -o -print | sort) > "$S/pnpm-apres.txt"
+if [ "$MODE" = figer ]; then rm -rf "$T"; mkdir -p "$T"; cp "$S"/*.txt "$T"/; echo "figé : $T"; exit 0; fi
 for f in racine memoire propre pnpm-apply pnpm-apres; do compare "$f" "$T/$f.txt" "$S/$f.txt"; done
 # le contre-exemple : un seul caractère de moins doit se voir
 sed '1s/.$//' "$S/racine.txt" > "$S/sabote.txt"

@@ -1,8 +1,6 @@
 # -*- coding: utf-8 -*-
 """`harnais adopte` — POSER LE HARNAIS SUR UN PROJET, EN UN SEUL GESTE.
 
-Port de `harnais/src/adopte.rs` (Rust, 0.12.8) ; le Rust gagne.
-
 POURQUOI CETTE SOUS-COMMANDE EXISTE. Mesuré le 10/09/2026 par l'audit :
 monter un projet demandait **huit gestes, dont deux qu'aucun document ne
 mentionne**, et un neuvième invisible — rien n'avertissait qu'à l'étape 6 on
@@ -85,15 +83,15 @@ def _p(s=""):
     sys.stdout.write(s + "\n")
 
 
-def _panique(msg):
-    """Là où le Rust panique (code 101), le Python sort en 101 de même."""
-    sys.stderr.write("thread 'main' panicked: %s\n" % msg)
+def _illisible(msg):
+    """Des réglages d'une forme inattendue ne se réparent pas à l'aveugle : on le dit, code 2."""
     sys.stdout.flush()
-    sys.exit(101)
+    sys.stderr.write("REFUS — `.claude/settings.json` : %s. Rien n'y est écrit ; corrige-le puis relance.\n" % msg)
+    sys.exit(2)
 
 
 def _oserr(e):
-    """Le texte d'une erreur d'E/S comme le Rust l'écrit : `<message> (os error N)`."""
+    """Le texte d'une erreur d'E/S : `<message> (os error N)`."""
     if getattr(e, "errno", None):
         return "%s (os error %d)" % (os.strerror(e.errno), e.errno)
     return str(e)
@@ -262,8 +260,7 @@ def reglages(f):
     if not ok or v is None:
         v = {}
     if not isinstance(v, dict):
-        # Le Rust panique ici (indexer une valeur qui n'est pas un objet).
-        _panique("réglages : le fichier n'est pas un objet JSON")
+        _illisible("le fichier n'est pas un objet JSON")
     manque = []
 
     m = v.get("extraKnownMarketplaces")
@@ -273,7 +270,7 @@ def reglages(f):
         if m is None:
             m = v["extraKnownMarketplaces"] = {}
         if not isinstance(m, dict):
-            _panique("réglages : extraKnownMarketplaces n'est pas un objet")
+            _illisible("extraKnownMarketplaces n'est pas un objet")
         m[MARCHE] = {"source": {"source": "github", "repo": DEPOT}}
     elif deplace_ancien(m):
         manque.append("la nouvelle adresse du paquet")
@@ -284,7 +281,7 @@ def reglages(f):
         if pl is None:
             pl = v["enabledPlugins"] = {}
         if not isinstance(pl, dict):
-            _panique("réglages : enabledPlugins n'est pas un objet")
+            _illisible("enabledPlugins n'est pas un objet")
         pl[PAQUET] = True
     return json.dumps(v, indent=2, ensure_ascii=False) + "\n", manque
 
@@ -346,8 +343,7 @@ def main(args):
     etat = {
         Forme.SansMemoire: "un dépôt git, et aucune mémoire — c'est le cas normal avant adoption",
         Forme.HorsDepot: "aucun dépôt git au-dessus — les gardes de commit ne s'appliqueront pas",
-        Forme.EnPlace: "déjà une mémoire, dans la forme d'avant (`.fact/` et `.mind/`)",
-        Forme.Deportee: "déjà une mémoire déportée (`memoire/`)",
+        Forme.Ancienne: "une mémoire dans l'ancienne organisation, que le harnais ne lit plus",
         Forme.Brain: "déjà une mémoire dans la forme actuelle (`brain/`)",
         Forme.Ambigue: "À CHEVAL sur deux formes — une migration s'est arrêtée en route",
         Forme.Equipe: "déjà une équipe « un dossier par agent »",
@@ -366,7 +362,14 @@ def main(args):
     # fera foi — exactement ce que le résolveur refuse de faire.
     if r.forme == Forme.Ambigue:
         _p("  %sJe m'arrête ici.%s Ce projet porte les DEUX arbres de mémoire." % (J, X))
-        _p("  Voir ce qu'il faut trancher : %sharnais mise-a-niveau%s" % (B, X))
+        _p("  À côté de `brain/` : `%s/`. Comparer les deux, retirer l'ancien, puis revenir."
+           % court(r.projet, racine))
+        return 2
+
+    # POSER `brain/` À CÔTÉ DE L'ANCIEN mettrait le projet à cheval : on le nomme.
+    if r.forme == Forme.Ancienne:
+        for l in memoire.message_ancienne(r, racine):
+            _p("  " + l)
         return 2
 
     import datetime

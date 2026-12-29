@@ -55,17 +55,17 @@ class Base(unittest.TestCase):
         cls.po = os.path.join(x, "agents", "PO")
         # Un dépôt dont les faits sont indexés : le garde de la mémoire refuse leur commit.
         cls.faits = os.path.join(cls.h, "Faits")
-        os.makedirs(os.path.join(cls.faits, ".fact"))
-        os.makedirs(os.path.join(cls.faits, ".mind"))
+        os.makedirs(os.path.join(cls.faits, "brain", "fact"))
+        os.makedirs(os.path.join(cls.faits, "brain", "mind"))
         git(cls.faits, "init", "-q", "-b", "main")
         for n in ("base", "architecture", "stack", "rules"):
-            with open(os.path.join(cls.faits, ".fact", n + ".md"), "w", encoding="utf-8") as f:
+            with open(os.path.join(cls.faits, "brain", "fact", n + ".md"), "w", encoding="utf-8") as f:
                 f.write("---\ncap: x\n---\n")
-        with open(os.path.join(cls.faits, ".mind", "state.md"), "w", encoding="utf-8") as f:
+        with open(os.path.join(cls.faits, "brain", "mind", "state.md"), "w", encoding="utf-8") as f:
             f.write("---\nmaj: 2026-10-12\nsante: vert\njalon: x\n---\n")
         git(cls.faits, "add", "-A")
         git(cls.faits, "commit", "-qm", "init")
-        with open(os.path.join(cls.faits, ".fact", "base.md"), "a", encoding="utf-8") as f:
+        with open(os.path.join(cls.faits, "brain", "fact", "base.md"), "a", encoding="utf-8") as f:
             f.write("x\n")
         git(cls.faits, "add", "-A")
 
@@ -285,7 +285,7 @@ class Declaration(unittest.TestCase):
             h = g[0]["hooks"]
             self.assertEqual(len(h), 1)
             self.assertIn('exec sh "$b" garde-commande;', h[0]["command"])
-            self.assertEqual(h[0]["timeout"], 30)
+            self.assertEqual(h[0]["timeout"], 60)
             self.assertRegex(h[0]["command"], r"exit 2\s*$")
         # Les autres outils gardent leur garde à eux.
         par = {x["matcher"]: x["hooks"][0]["command"] for x in pre}

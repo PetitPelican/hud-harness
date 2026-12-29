@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Les essais de `synchro` — un test par `#[test]` du Rust (`harnais/src/synchro.rs`) : sept."""
+"""Les essais de la mémoire partagée entre deux postes."""
 import os
 import shutil
 import subprocess
@@ -324,8 +324,7 @@ class DepotEntier(unittest.TestCase):
 
 
 class CasLimites(unittest.TestCase):
-    """Textes et noms que la mutation d'un octet a laissés vivants ; chaque attendu a été relevé
-    sur le Rust 0.12.8 (état écrit par `harnais attente` avec `HARNAIS_SYNCHRO=git`)."""
+    """Textes et noms que la mutation d'un octet a laissés vivants (état écrit par `harnais attente` avec `HARNAIS_SYNCHRO=git`)."""
 
     def test_chaque_accroc_a_sa_phrase(self):
         self.assertEqual(synchro.phrase(Accroc.HorsLigne("réseau coupé")), "distant injoignable (réseau coupé)")
@@ -351,7 +350,7 @@ class CasLimites(unittest.TestCase):
         self.assertEqual(synchro.premiere("hint: seulement un conseil"), "erreur sans message")
 
     def test_le_fichier_d_etat_porte_seize_signes_du_condense_du_depot(self):
-        """`synchro-<16 signes>.json` : même nom que le Rust pour le même dépôt."""
+        """`synchro-<16 signes>.json` : un nom stable pour un même dépôt."""
         import hashlib
         import re
         depot = "/Users/u/Agentic/Projet/brain"

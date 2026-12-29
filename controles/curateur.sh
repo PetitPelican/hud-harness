@@ -1,13 +1,11 @@
 #!/bin/bash
-# LE CURATEUR DU PAQUET RELU CONTRE LE TÉMOIN FIGÉ DE L'OUTIL DU POSTE.
+# LE CURATEUR RELU CONTRE UN TÉMOIN FIGÉ.
 #
 #     bash controles/curateur.sh                     # juge harnais curateur
 #     bash controles/curateur.sh --figer <cmd...>    # fige le témoin
 #
-# Le curateur vivait dans le binaire des outils du poste (`claude-memoire`),
-# donc sur ce Mac seulement. Il entre dans le paquet le 11/09/2026, décidé par
-# le commanditaire, pour exister aussi sur le PC. Le témoin (`temoins/curateur/`) a été
-# produit par l'outil du poste AVANT le déplacement — voir `provenance.txt`.
+# Le témoin vient d'un autre programme, l'outil dont le curateur est issu : une
+# référence indépendante du code jugé. Son corpus est fabriqué.
 #
 # LE CORPUS EST DATÉ PAR RAPPORT À AUJOURD'HUI. Ses dates d'usage sont écrites
 # au 10/09/2026 ; on les décale d'autant de jours qu'il s'en est écoulé, sinon
@@ -19,7 +17,7 @@
 # Et un contre-exemple : le même rapport, un octet changé, DOIT différer.
 set -u
 ICI="$(cd "$(dirname "$0")" && pwd)"; DEPOT="$(dirname "$ICI")"
-T="$ICI/temoins/curateur"; CORPUS="$DEPOT/atelier/controles/corpus-memoire"
+T="$ICI/temoins/curateur"; CORPUS="$ICI/corpus-curateur"
 FIGER=0
 if [ "${1:-}" = "--figer" ]; then FIGER=1; shift; fi
 # Comme les autres contrôles : un argument, c'est un PROGRAMME, et on lui
@@ -107,7 +105,7 @@ if [ "$FIGER" = 1 ]; then
     echo "figé le $(date '+%d/%m/%Y %H:%M') par : $(basename "${CMD[0]}") ${CMD[*]:1}"
     echo "binaire : $(shasum -a 256 "$(command -v "${CMD[0]}" || echo "${CMD[0]}")" | cut -c1-16)"
     echo "dépôt : $(git -C "$DEPOT" rev-parse --short HEAD)"
-    echo "corpus : atelier/controles/corpus-memoire, dates décalées de $decal j puis remises"
+    echo "corpus : controles/corpus-curateur, dates décalées de $decal j puis remises"
   } > "$T/provenance.txt"
   echo "témoin figé : $REGIMES"; exit 0
 fi

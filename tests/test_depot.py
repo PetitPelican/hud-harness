@@ -5,6 +5,7 @@ est déplacé ; une adresse que l'humain a choisie lui-même n'est pas touchée.
 import json
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -79,11 +80,22 @@ class Adresse(unittest.TestCase):
         self.assertEqual(repo_de(json.loads(texte)), "quelquun/mon-miroir")
 
     def test_niveau_deplace_aussi(self):
-        texte, manque = niveau._reglages_depuis(json.dumps(reglage(ANCIEN)))
-        self.assertEqual(repo_de(json.loads(texte)), NEUF)
-        self.assertTrue(manque)
-        _, manque = niveau._reglages_depuis(json.dumps(reglage(NEUF)))
-        self.assertEqual(manque, [])
+        """De bout en bout : un projet `brain/` qui déclare l'ancienne adresse reçoit la nouvelle."""
+        subprocess.run(["git", "init", "-q", self.d], check=True)
+        for p in ("brain/fact/base.md", "brain/mind/state.md", "brain/mind/todo.md"):
+            os.makedirs(os.path.dirname(os.path.join(self.d, p)), exist_ok=True)
+            with open(os.path.join(self.d, p), "w", encoding="utf-8") as h:
+                h.write("cap: x\n")
+        os.makedirs(os.path.join(self.d, ".claude"))
+        self.f = os.path.join(self.d, ".claude", "settings.json")
+        self.ecris(reglage(ANCIEN))
+        plan, refus = niveau.planifie(self.d)
+        self.assertIsNone(refus)
+        self.assertEqual(len(plan.reglages), 1)
+        self.assertEqual(niveau.applique(plan), [])
+        with open(self.f, encoding="utf-8") as h:
+            self.assertEqual(repo_de(json.load(h)), NEUF)
+        self.assertEqual(niveau.planifie(self.d)[0].reglages, [])
 
     def test_bascule_deplace_aussi(self):
         d = reglage(ANCIEN)

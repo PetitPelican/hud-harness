@@ -110,10 +110,9 @@ un comptable) est un **expert** : il se déclare à part, en posant `HARNAIS_PRO
 dans la clé `env` des réglages de l'agent (comme `HARNAIS_SYNCHRO`). Ses faits ne
 sont alors pas ceux d'un projet : un socle — nature (`base.md`), sources
 (`sources.md`), règles (`rules.md`), `workflow.md` — puis des fiches libres au nom
-du métier, un registre local ignoré par git pour ce qui identifie quelqu'un, et
-une garde de fin de tour qui exige qu'un fait donné par l'humain soit noté. L'adoption
+du métier, un registre local ignoré par git pour ce qui identifie quelqu'un. L'adoption
 ne choisit pas ce profil à la place de l'agent : c'est un jugement, et il se
-demande à l'humain. Le détail est dans `COMMENT-CA-MARCHE.md`, §6 bis.
+demande à l'humain. Le détail est dans `COMMENT-CA-MARCHE.md`, §5.
 
 ## Ce qu'il refuse
 
@@ -141,8 +140,9 @@ Ajouter ou retirer un agent : `harnais equipe --agents NOM` / `--retire NOM`
 
 | ce qu'on voit | cause | remède |
 |---|---|---|
-| « à cheval sur deux organisations de mémoire » | `.fact/` et `brain/` ensemble | `harnais mise-a-niveau` à blanc, trancher ce qu'il nomme, puis relancer l'adoption |
-| la forme d'avant, ou trois faits manquants | projet adopté avant la 0.17.0 | `harnais mise-a-niveau`, à blanc d'abord |
+| « à cheval sur deux organisations de mémoire » | `brain/` et l'ancienne organisation ensemble | comparer les deux, retirer l'ancienne avec l'accord de l'humain, puis relancer |
+| « l'ancienne organisation » | projet jamais passé à `brain/` | suivre les commandes affichées : la 1.3.2 est la dernière version qui convertit |
+| un état, une todo ou un réglage manquant | projet adopté par une version plus ancienne | `harnais mise-a-niveau`, à blanc d'abord |
 | une équipe refusée : dossier non vide | une équipe ne naît pas par-dessus un code | créer un dossier vide pour la mémoire, passer le code par `--code` |
 | le lanceur dit qu'il ne trouve pas Python | pas de Python 3.9 ou plus (ou celui du Microsoft Store) | installer un vrai Python, `python3 --version` doit rendre 3.9 ou plus, puis relancer |
 | pas de briefing à l'ouverture | paquet déclaré mais pas inscrit | « Après », étape 1 |

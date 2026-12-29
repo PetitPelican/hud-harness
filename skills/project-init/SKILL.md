@@ -21,13 +21,13 @@ description: >
 ## Phase 0 — Le harnais est-il posé ?
 
 ```bash
-harnais resolution          # la forme : brain (seul) · equipe · sans-memoire
+harnais resolution          # la forme : brain (seul) · equipe · ancienne · sans-memoire
 ```
 
 - **Sans mémoire** → `harnais adopte` (à blanc), puis `--go`. Une équipe :
   demander d'abord Q0 ci-dessous, puis `harnais adopte --equipe A,B --modeles …
   [--code <dépôt>] --go` dans un dossier vide.
-- **Forme d'avant** (`.fact/`, `.mind/`, `memoire/`) → `harnais mise-a-niveau`.
+- **Ancienne** → `harnais mise-a-niveau` dit comment la convertir ; rien d'autre avant.
 
 Où écrire ensuite :
 

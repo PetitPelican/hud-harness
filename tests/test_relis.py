@@ -42,7 +42,7 @@ class Base(unittest.TestCase):
         _git(self.depot, "commit", "-qm", "socle")
         _git(self.depot, "checkout", "-q", "-b", "travail")
         env = {"CLAUDE_PLUGIN_DATA": self.data, "CLAUDE_PROJECT_DIR": self.depot,
-               "HARNAIS_FORFAIT": "max"}
+               "HARNAIS_JUGE_MODELE": "opus"}
         p = mock.patch.dict(os.environ, env)
         p.start()
         self.addCleanup(p.stop)
@@ -92,7 +92,7 @@ class Relis(Base):
         self.assertNotIn(r["texte"], r["argv"], "jamais en argument : la ligne de commande "
                          "Windows s'arrête à 32 767 caractères")
         self.assertEqual(r["argv"][:2], ["claude-essai", "-p"])
-        self.assertIn("opus", r["argv"], "le modèle du forfait")
+        self.assertIn("opus", r["argv"], "le modèle réglé")
         self.assertNotEqual(os.path.realpath(r["cwd"]), self.depot,
                             "contexte neuf : ni le CLAUDE.md ni la mémoire du projet")
         self.assertTrue(r["vide"], "le juge tourne dans un dossier vide")
@@ -283,13 +283,11 @@ class Juge(unittest.TestCase):
             self.assertEqual(relecture.executable(),
                              os.path.join(maison, ".local", "bin", "claude") + ".exe")
 
-    def test_le_modele_est_celui_du_forfait(self):
-        with mock.patch.dict(os.environ, {"HARNAIS_FORFAIT": "max", "HARNAIS_HOTE": ""}):
-            self.assertEqual(relecture.modele(), "opus")
-        with mock.patch.dict(os.environ, {"HARNAIS_FORFAIT": "pro", "HARNAIS_HOTE": ""}):
-            self.assertEqual(relecture.modele(), "sonnet")
-        with mock.patch.dict(os.environ, {"HARNAIS_HOTE": "antigravity"}):
-            self.assertEqual(relecture.modele(), relecture.MODELE, "forfait inconnu : le défaut")
+    def test_le_modele_se_regle(self):
+        with mock.patch.dict(os.environ, {"HARNAIS_JUGE_MODELE": "haiku"}):
+            self.assertEqual(relecture.modele(), "haiku")
+        with mock.patch.dict(os.environ, {"HARNAIS_JUGE_MODELE": ""}):
+            self.assertEqual(relecture.modele(), relecture.MODELE, "sans réglage : le défaut")
 
     def test_un_juge_introuvable_ou_muet_est_insuffisant(self):
         with mock.patch.object(relecture, "executable", return_value=None):

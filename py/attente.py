@@ -1,8 +1,7 @@
 # -*- coding: utf-8 -*-
 """LA FIN DE TOUR — hook `Stop`. Ce qui attend le commanditaire.
 
-Port de `harnais/src/attente.rs` (Rust 0.12.8), lui-même port de `hooks/attente.py` (retiré ; dans l'historique avant 9011282),
-le plus gros du harnais. `.mind/todo.md` était réclamé par le garde de commit ;
+Le plus gros du harnais. La todo était réclamée par le garde de commit ;
 mesuré le 06/09/2026, un agent qui analyse, qui est bloqué maintenant, ou qui n'a
 pas encore commité n'écrivait donc RIEN — 124 demandes s'étaient accumulées sur 10
 projets sans qu'aucune ne remonte. `Stop` est le seul instant qui coïncide avec
@@ -120,8 +119,6 @@ def reste_s():
 
 
 CARNET_MAX = 2
-# Combien de fois une ligne mal formée est rappelée avant qu'on la laisse.
-RENVOIS_FORME = 2
 TIENT = "TIENT"
 TOMBE = "TOMBÉ"
 MUET = "MUET"
@@ -174,7 +171,7 @@ def mkdirs(p):
 
 
 def lignes(t):
-    """`str::lines()` de Rust : coupe sur `\\n` seulement (jamais sur `\\x0b`,
+    """Les lignes d'un texte : coupe sur `\\n` seulement (jamais sur `\\x0b`,
     `\\x85`, `\\u2028` comme `splitlines`), et n'ôte un `\\r` que devant un `\\n`."""
     if not t:
         return []
@@ -371,14 +368,6 @@ def enveloppe_note(note):
     return json.dumps({"systemMessage": note}, ensure_ascii=False, separators=(",", ":"))
 
 
-def dit_sans_bloquer(note):
-    """Dire l'échec sans bloquer le tour. Le pendant exact de `sortie(2, …)` :
-    celle-là renvoie l'agent au travail, celle-ci ne fait que prévenir."""
-    sys.stdout.write(enveloppe_note(note) + "\n")
-    sys.stdout.flush()
-    sys.exit(0)
-
-
 def rechutes():
     """La partie SERVIE de la liste — jamais la partie qui dit comment l'écrire.
     Fichier absent, illisible, vide : on rend "" et rien ne bloque."""
@@ -475,7 +464,8 @@ def purge_temoins(jours):
     amnistie de première rencontre et l'arriéré repartirait."""
     limite = time.time() - jours * 86400
     jetables = (".bloc", ".equipe", ".constat", ".tombe", ".faits", ".compteur", ".registre",
-                ".tete-etape", ".sans-etape", ".candidats", ".perimes", ".cloture")
+                ".tete-etape", ".sans-etape", ".candidats", ".perimes", ".cloture",
+                ".forme", ".refus-auto")      # plus écrits depuis la 1.4.0
     try:
         noms = os.listdir(etat_dir())
     except OSError:
@@ -513,25 +503,6 @@ def case_re():
 
 def reponse_re():
     return _re(r"^\s*\S[^→\n]{0,24}?\s*→\s*\S", "m")
-
-
-# Un tiret de liste devant est admis : `  - fini quand → …` est la même ligne.
-# Refusé jusqu'au 27/09/2026, et ça renvoyait des questions bien formées (PO).
-def fini_re():
-    return _re(r"^\s*(?:[-*•]\s+)?fini quand\s*→\s*\S", "im")
-
-
-# LE MOTIF DIT POURQUOI CE N'EST PAS À L'AGENT DE TRANCHER (décision du
-# commanditaire, 28/10/2026 : il répondait « 1 » à presque tout, et le socle
-# disait déjà « réversible : avance »). Liste FERMÉE : un motif libre se
-# trouverait toujours. Accents facultatifs, un tiret de liste admis.
-MOTIFS = ("irréversible", "production", "argent", "données", "hors du poste",
-          "cap", "périmètre")
-
-
-def motif_re():
-    return _re(r"^\s*(?:[-*•]\s+)?motif\s*→\s*(?:irr[ée]versible|production|argent"
-               r"|donn[ée]es|hors du poste|cap|p[ée]rim[èe]tre)\b", "im")
 
 
 def constat_re():
@@ -715,12 +686,11 @@ def bash_limite(cmd, secs):
     return r[0], r[1] + r[2]
 
 
-def _motif_rust(motif):
-    """LE `$` DE RUST DANS UN MOTIF PYTHON : sans `(?m)`, il ne couvre que la fin
+def _fin_de_texte(motif):
+    """LE `$` D'UN MOTIF DE CONSTAT : sans `(?m)`, il ne couvre que la fin
     du texte (`\\Z`), alors que celui de Python couvre aussi la place juste avant
-    un saut de ligne final. Mesuré : `^ATTENDU$` sur « ATTENDU\\n\\n » TOMBE côté
-    Rust. Un motif qui ouvre lui-même le mode ligne (`(?m)`) garde le sien : les
-    deux langages y disent la même chose."""
+    un saut de ligne final. Mesuré : `^ATTENDU$` sur « ATTENDU\\n\\n » TOMBE.
+    Un motif qui ouvre lui-même le mode ligne (`(?m)`) garde le sien."""
     import re
     if re.search(r"\(\?[a-zA-Z-]*m", motif):
         return motif
@@ -779,16 +749,12 @@ def rejouer(spec, budget):
     # Sous Windows une commande finit ses lignes par « \r\n » : `^a\.b$` tombait
     # sur « a.b\r\n », et un constat vrai quittait la liste (CI Windows, 16/10/2026).
     sortie_ = sortie_.replace("\r\n", "\n")
-    # LE `$` DE PYTHON N'EST PAS CELUI DE RUST, et l'écart est silencieux :
-    # en Python il matche à la fin de la chaîne OU juste avant un saut de ligne
-    # final ; en Rust, à la fin seulement. Or une commande rend presque toujours
-    # « ATTENDU\n ». Un motif `^ATTENDU$` TENAIT côté Python et TOMBAIT côté
-    # Rust — donc, au second tour, un constat vrai quittait la liste du commanditaire.
-    # On rejoue donc sans le saut final quand le premier essai échoue (ce qui,
-    # en Python, ne change plus rien — mais ce sont les mêmes deux essais).
+    # UN CONSTAT VRAI NE QUITTE PAS LA LISTE POUR UN SAUT DE LIGNE : une commande rend
+    # presque toujours « ATTENDU\n », et `$` ne vaut ici qu'à la fin du texte
+    # (`_fin_de_texte`). On rejoue donc sans le saut final quand le premier essai échoue.
     import re
     try:
-        r2 = re.compile(_motif_rust(spec.motif), re.I | re.S)
+        r2 = re.compile(_fin_de_texte(spec.motif), re.I | re.S)
     except (re.error, RecursionError, OverflowError):
         trouve = spec.motif.strip() in sortie_
     else:
@@ -829,7 +795,7 @@ def titre_et_corps(brut):
 
 
 # ── LE DIALECTE DE `todo.md` ─────────────────────────────────────────────
-# Port de `chantiers()` de `claude-projets`. CE HOOK NE PARSE PAS LE DIALECTE EN
+# CE HOOK NE PARSE PAS LE DIALECTE EN
 # IMPORTANT UN AUTRE LECTEUR : c'est LE MÊME code, au même endroit, et le
 # contrôle différentiel le compare aux lecteurs existants — deux lecteurs du
 # même format divergent au premier changement, et c'est la seule chose qui les
@@ -1475,11 +1441,8 @@ def aux_boutons(appel):
 BOUTONS = "⁣"
 
 
-# UNE DÉCISION ANNONCÉE SANS ÊTRE POSÉE (constat du commanditaire, 28/10/2026,
-# deux fois le même jour : « tes réponses sont attendues », puis « le plan
-# attend toujours ta validation »). La garde des questions ne lisait que les
-# lignes `@user` du todo ; une décision notée en tâche ordinaire puis annoncée
-# en prose lui échappait. Il demandait alors « quelles questions ? ».
+# Une phrase qui annonce une décision attendue : suivie de voies, c'est une question
+# posée en clair (voir `questions_en_clair`).
 ANNONCE = _re(
     r"(?i)\b(?:tes|vos|ta|votre) r[ée]ponses?\b[^.\n]{0,160}?\b(?:est|sont|reste|restent) attendue?s?\b"
     r"|\battend(?:s|ent)?\s+(?:toujours\s+|encore\s+|donc\s+|maintenant\s+)?(?:ta|votre|ton|vos|tes)\s+"
@@ -1489,20 +1452,6 @@ ANNONCE = _re(
     # Le même jour, troisième forme : la décision rangée « pour plus tard ».
     r"|\b(?:points?|questions?|d[ée]cisions?)\s+(?:à|a)\s+(?:lui|te|vous)\s+(?:poser|soumettre|faire trancher)\b"
     r"|\bpour le (?:prochain )?tour qu(?:e |')[^.\n]{0,40}?ouvrira\b")
-# Une question écrite en entier, voies numérotées comprises, est posée en
-# clair : c'est le repli permis quand les boutons manquent.
-VOIE_NUMEROTEE = _re(r"(?m)^[ \t>*-]*(?:\*\*)?[1-4](?:\*\*)?\s*[.)—:-]")
-
-
-def annonces_sans_question(message):
-    """Les phrases qui annoncent une décision attendue alors que le tour n'en
-    pose aucune — ni aux boutons, ni en clair avec ses voies numérotées."""
-    message = message or ""
-    if BOUTONS in message:
-        return []
-    if "?" in message and VOIE_NUMEROTEE.search(message):
-        return []
-    return [m.group(0).strip()[:90] for m in ANNONCE.finditer(message)]
 
 
 # UNE QUESTION EN CLAIR ALORS QUE LES BOUTONS SONT LÀ (décision du commanditaire,
@@ -1711,12 +1660,11 @@ def lignes_temoin(p):
 def ou_ecrire(racine, todo):
     """OÙ L'AGENT DOIT ÉCRIRE, tel qu'on le lui DIT — le chemin résolu, jamais un
     littéral. Relatif au dépôt quand le fichier y vit ; ABSOLU sinon, ce qui est
-    le cas d'une mémoire déportée. Séparateurs en `/` : c'est la convention de
+    le cas d'une mémoire à part. Séparateurs en `/` : c'est la convention de
     l'atelier.
 
-    Cette fonction existe pour être ÉPROUVÉE. Les messages la contournaient en
-    écrivant `.mind/todo.md` en dur ; le défaut n'était visible d'aucun contrôle
-    parce que les cas construits n'étaient jamais dans la forme `brain/`."""
+    Cette fonction existe pour être ÉPROUVÉE : les messages la contournaient en
+    écrivant un chemin en dur."""
     return socle.chemin_affiche(racine, todo)
 
 
@@ -1800,25 +1748,19 @@ def main(entree):
     # de repli : on ne paie la question (et l'import) que si l'on en a besoin.
     _c = []
 
-    def contexte():
+    def lot():
         if not _c:
             import mind_guard
-            _c.append(mind_guard.contexte_defaut(ici))
+            _c.append(mind_guard.lot_courant(ici))
         return _c[0]
 
-    # LA MÉMOIRE PEUT ÊTRE DÉPORTÉE (08/09/2026) : hors du dépôt de code, pour
-    # n'exister qu'une fois quand plusieurs agents travaillent sur plusieurs
-    # copies. Chercher sous `racine/lot/` ne trouverait alors rien — et ce hook
-    # étant fail-open, il se tairait.
-    # La résolution, une fois, nommée. Le résolveur rend TOUJOURS ce chemin quand
-    # il y a un dépôt ; le repli ne sert que hors dépôt.
+    # LA MÉMOIRE N'EST PAS TOUJOURS DANS LE DÉPÔT DU CODE : le résolveur dit où.
+    # Sans mémoire servie (projet hors harnais, ancienne organisation), rien à
+    # tenir ; le briefing le dit à l'ouverture.
     res = memoire.resous(ici)
     d_mind, d_fact = res.mind, res.fact
-    if d_mind is not None:
-        todo = os.path.join(d_mind, "todo.md")
-    else:
-        todo = os.path.join(racine, contexte()[0], ".mind", "todo.md")
-    if not os.path.exists(todo):
+    todo = os.path.join(d_mind, "todo.md") if d_mind is not None else None
+    if todo is None or not os.path.exists(todo):
         sortie(0)                               # projet hors harnais
 
     # LE CHEMIN QU'ON NOMME EST CELUI QU'ON A RÉSOLU. Huit messages de ce module
@@ -1843,15 +1785,14 @@ def main(entree):
         f = l[3:].strip().strip('"')
         if f:
             import mind_guard
-            lot, projet = contexte()[0], contexte()[1]
-            if mind_guard.est_du_code(f, lot, projet):
+            if mind_guard.est_du_code(f, lot()):
                 p = os.path.join(racine, f)
                 if os.path.exists(p):
                     code.append(p)
     mkdirs(ed)
     # UN SEUL RENVOI DE FORME PAR FIN DE TOUR (27/09/2026). Claude Code dit
     # `stop_hook_active` quand l'agent repart déjà sur un renvoi de fin de tour.
-    # Les gardes de FORME (B8, B10, B13) ne renvoient alors plus : enchaînées,
+    # Les gardes de FORME (B10, B13) ne renvoient alors plus : enchaînées,
     # elles faisaient réécrire quatre fois la même conclusion à un agent — 19
     # tours en chaîne sur la flotte en une semaine. Les gardes d'ÉTAT (todo,
     # carnet, faits, réponses du commanditaire) renvoient toujours : elles se
@@ -1972,11 +1913,11 @@ def main(entree):
         except OSError:
             pass
 
-    # --- 1 quinquies. LA MÉMOIRE DÉPORTÉE S'ENREGISTRE TOUTE SEULE ---------
+    # --- 1 quinquies. LA MÉMOIRE À PART S'ENREGISTRE TOUTE SEULE ---------
     # Sans ce bloc elle n'aurait AUCUN historique — on aurait échangé la
     # duplication contre l'amnésie, ce qui est pire.
     #
-    # `.fact/` EN EST EXCLU, ET C'EST LE POINT DÉLICAT : déportée, la mémoire
+    # LES FAITS EN SONT EXCLUS, ET C'EST LE POINT DÉLICAT : à part, la mémoire
     # partagée ne passe plus par le garde de commit, qui serait devenu inerte en
     # silence. Le garde vient donc ici.
     #
@@ -2042,10 +1983,6 @@ def main(entree):
         if a_taper:
             liste = "\n".join("  ✗ %s" % t for t in a_taper[:3])
             sortie(2, MSG_B17.format(liste), "B17-commande", str(len(a_taper)))
-        # Au même endroit, et pour la même raison : ce que le commanditaire lit.
-        annonces = annonces_sans_question(dernier_message(data))
-        if annonces:
-            sortie(2, MSG_B18.format(annonces[0]), "B18-annonce", str(len(annonces)))
         # Les boutons OBLIGATOIRES là où quelqu'un peut répondre : une session
         # lancée sans personne (`sdk-*`) ou d'origine inconnue garde le clair.
         entree = point_d_entree(data)
@@ -2053,17 +1990,6 @@ def main(entree):
             en_clair = questions_en_clair(dernier_message(data))
             if en_clair:
                 sortie(2, MSG_B19.format(en_clair[0]), "B19-boutons", str(len(en_clair)))
-    # LE MÊME ENDROIT RAPPELLE QUE LE MODE AUTO A REFUSÉ UN GESTE : le hook de
-    # refus l'a noté (il ne peut pas parler à l'agent, voir `refus_auto`). Le
-    # rappel ne part que si le message ne dit pas déjà « mode edit », et le
-    # fichier est consommé : une seule fois.
-    import refus_auto
-    refus = refus_auto.lis_et_consomme(ed, session)
-    if refus is not None and not deja_renvoye:
-        if "mode edit" not in dernier_message(data).lower():
-            sortie(2, MSG_B17_REFUS.format(refus.get("outil", "?"), refus.get("raison", "")),
-                   "B17-refus-auto", str(refus.get("outil", "?")))
-
     # --- 1 octies. LA CLÔTURE DES ÉTAPES DU PARCOURS (lot 1.4, 21/12/2026) ---
     # En OBSERVATION : notée selon sa preuve, jamais renvoyée (décision de
     # l'humain du 20/12). Avant la sortie « todo inchangée » : une étape cochée
@@ -2077,7 +2003,7 @@ def main(entree):
 
     # --- B24 — CE QUI ATTEND DANS LA FILE HUD. Voir `file_hud.py`.
     import file_hud as _file
-    _f = _file.garde(session, data.get("transcript_path"), ed)
+    _f = _file.garde(session, data.get("transcript_path"), ed, dernier_message(data))
     if _f:
         sortie(2, _f, "B24-file-hud", "1")
     # L'HUMAIN D'ABORD (29/12/2026) : rendre la main fait partir sa demande. Tout ce
@@ -2231,12 +2157,8 @@ def main(entree):
     # Le capteur et les actionneurs existaient ; la CONSIGNE manquait. Rejouée
     # ici parce que le budget de temps est déjà là et que le briefing tient en
     # 15 s : y lancer une commande réseau ferait tomber le démarrage.
-    # Pas de faits = pas de consigne, et c'est une RÉPONSE. Le chemin composé
-    # ici ne sert qu'à ce que la lecture échoue proprement au lieu de sauter
-    # le bloc : un projet sans cible et un projet dont la cible n'a pas été
-    # lue doivent se distinguer dans la sortie.
-    d_f = d_fact if d_fact is not None else os.path.join(racine, contexte()[0], ".fact")
-    phrase, specs_cible = consigne(d_f)
+    # Pas de faits = pas de consigne, et c'est une RÉPONSE.
+    phrase, specs_cible = consigne(d_fact)
     if phrase is not None:
         f_cible = os.path.join(ed, slug(agent) + ".cible")
         # UNE CIBLE SANS MESURE N'EST PAS UNE CIBLE NON MESURÉE. Les deux
@@ -2286,64 +2208,6 @@ def main(entree):
     # l'échec ressemble au succès est précisément la panne qu'on traque.
     attente = [t for t in attente if not t.tombe]
     ecrit(ftombes, "\n".join(sorted(set(tombes_apres))))
-
-    # --- 2 ter. LA FORME : une question, jamais un constat ------------------
-    # Le hook connaît la forme mieux qu'un texte de socle : il lit ces lignes à
-    # chaque fin de tour, il sait donc les refuser AU MOMENT où elles sont
-    # écrites, à UN agent. Une règle écrite est un conseil ; une règle ici est
-    # appliquée. IL NE JUGE QUE LA FORME, jamais la qualité.
-    empreintes = [sha12(t.titre) for t in attente]
-    vus_f = os.path.join(ed, slug(agent) + ".forme")
-    if not os.path.exists(vus_f):
-        # PREMIÈRE RENCONTRE : on enregistre l'arriéré SANS bloquer. Reprendre
-        # 73 lignes anciennes n'est pas le travail du tour en cours, et un
-        # garde-fou qui bloque tout le monde le premier jour est un garde-fou
-        # qu'on finit par désarmer.
-        ecrit(vus_f, "\n".join(sorted(set(empreintes))))
-    else:
-        # ANCIEN FORMAT : une empreinte nue vaut « déjà avertie », donc épuisée
-        # — l'arriéré garde le comportement d'hier.
-        deja = {}
-        for l in lis(vus_f).split("\n"):
-            m = l.split()
-            if m:
-                n = _i64(m[1], RENVOIS_FORME) if len(m) > 1 else RENVOIS_FORME
-                deja.pop(m[0], None)
-                deja[m[0]] = n
-        fr, rp, mr = fini_re(), reponse_re(), motif_re()
-
-        def forme(t):
-            sans_fini = mr.sub("", fr.sub("", t.corps))   # ni la fin ni le motif ne se comptent
-            return ("?" in t.titre and len(rp.findall(sans_fini)) >= 2
-                    and fr.search(t.corps) is not None)
-
-        def bien(t):
-            return forme(t) and mr.search(t.corps) is not None
-
-        mauvais = [t for t in attente
-                   if not bien(t) and deja.get(sha12(t.titre), 0) < RENVOIS_FORME]
-        # Une ligne CORRIGÉE est classée : on ne la recomptera jamais. Une ligne
-        # encore mauvaise voit son compteur monter — et rien d'autre ne bouge.
-        h_mauvais = [sha12(t.titre) for t in mauvais]
-        n_mauvais = len(mauvais)
-        ech = ", ".join("« %s »" % t.titre[:50] for t in mauvais[:3]) + (", …" if n_mauvais > 3 else "")
-        for t in attente:
-            h = sha12(t.titre)
-            if bien(t):
-                v = RENVOIS_FORME
-            elif h in h_mauvais:
-                v = deja.get(h, 0) + 1
-            else:
-                v = None
-            if v is not None:
-                deja[h] = v
-        ecrit(vus_f, "\n".join("%s %d" % (h, n) for h, n in sorted(deja.items(), key=lambda a: a[0])))
-        if n_mauvais > 0 and not deja_renvoye:
-            # Bien formée mais sans motif : ce n'est pas un défaut de forme,
-            # c'est une décision qui revenait peut-être à l'agent.
-            if all(forme(t) for t in mauvais):
-                sortie(2, MSG_B8_MOTIF.format(n_mauvais, ech), "B8-motif", str(n_mauvais))
-            sortie(2, MSG_B8.format(n_mauvais, ech), "B8-forme", str(n_mauvais))
 
     # --- 2 quater. LA LISTE DE CONTRÔLE, JOUÉE AVANT D'AFFIRMER -------------
     # ICI ET PAS AILLEURS : c'est le dernier point où le tour est encore
@@ -2519,73 +2383,8 @@ def main(entree):
     sortie(0)
 
 
-def todo_blocs(args):
-    """LE DIALECTE DU TODO, RENDU EN DONNÉES — pour que personne n'en écrive un
-    sixième lecteur.
-
-    `harnais todo-blocs <fichier>` rend chaque tâche avec son état, sa
-    priorité, son destinataire, et le découpage titre/corps EXACTEMENT tel que
-    la fin de tour le lit.
-
-    Pourquoi une sous-commande plutôt qu'une bibliothèque : un outil du poste
-    vit dans l'autre caisse, celle des outils du poste. Sans ce point d'entrée
-    il aurait fallu y recopier le dialecte — ce qui fait exactement ce que le
-    commentaire d'en-tête interdit.
-
-    UN LIBELLÉ COURT SOUVENT SUR DEUX LIGNES, et c'est toute la raison d'être
-    de ce point d'entrée : `chantiers()` ne rend que la ligne qui porte la
-    case — c'est son contrat, et il est bon — mais s'en tenir à elle coupe les
-    titres au milieu d'un mot."""
-    if not args:
-        sys.stderr.write("todo-blocs : il manque le chemin du fichier todo\n")
-        return 2
-    chemin = args[0]
-    try:
-        with open(chemin, encoding="utf-8", newline="") as f:
-            texte = f.read()
-    except (OSError, ValueError) as e:
-        # ON DIT LE MANQUE. Rendre une liste vide se lirait comme « aucune
-        # décision n'attend », c'est-à-dire l'inverse de la vérité quand le
-        # fichier est simplement introuvable.
-        if isinstance(e, OSError) and e.errno is not None:
-            raison = "%s (os error %d)" % (e.strerror, e.errno)
-        else:
-            raison = "stream did not contain valid UTF-8"
-        sys.stderr.write("todo-blocs : %s illisible — %s\n" % (chemin, raison))
-        return 1
-    import json
-    taches = chantiers(texte)
-    bruts = blocs_bruts(texte)
-    dests = destinataires()
-    out = []
-    for i, t in enumerate(taches):
-        # Les blocs et les tâches se correspondent un à un TANT QUE les deux
-        # lecteurs voient la même chose. Quand ce n'est pas le cas, on ne
-        # devine pas : on retombe sur le libellé de la ligne, et on le DIT
-        # dans la sortie, pour qu'un décalage se voie au lieu de produire des
-        # titres attribués de travers.
-        apparie = len(bruts) == len(taches)
-        if apparie:
-            titre, corps = titre_et_corps(bruts[i])
-        else:
-            titre, corps = lisible(t.titre), ""
-        out.append({
-            "etat": t.etat,
-            "prio": t.prio,
-            "qui": t.qui,
-            "pour_le_commanditaire": t.qui is not None and any(d == t.qui for d in dests),
-            "titre": titre,
-            "corps": corps,
-            "apparie": apparie,
-        })
-    sys.stdout.write(json.dumps(out, ensure_ascii=False, separators=(",", ":")) + "\n")
-    return 0
-
-
-
-
 # ── LES TEXTES DES RENVOIS ────────────────────────────────────────────────
-# Recopiés du Rust et comparés à l'octet par le contrôle différentiel : une
+# Comparés à l'octet par le contrôle différentiel : une
 # garde qui mord avec la mauvaise phrase apprend le mauvais geste. `{}` et
 # `{ou_todo}` sont remplis par `str.format` ; `{{ }}` est une accolade littérale.
 
@@ -2675,7 +2474,7 @@ MSG_B5 = (
 MSG_B6 = (
     "attente : tu as modifié les FAITS du projet ({}). Ce sont les seuls fichiers partagés par tous les agents, et ils ne s'écrivent qu'à la demande du commanditaire — un agent qui les réécrit depuis son lot efface le travail d'un autre en silence.\n"
     "\n"
-    "Ta mémoire est déportée : elle s'enregistre toute seule en fin de tour, MAIS jamais ces fichiers-là. Ils resteront donc en attente indéfiniment.\n"
+    "Ta mémoire a son propre dépôt : elle s'enregistre toute seule en fin de tour, MAIS jamais ces fichiers-là. Ils resteront donc en attente indéfiniment.\n"
     "\n"
     "Si le commanditaire ne l'a pas demandé, annule-les. S'il l'a demandé, enregistre-les toi-même avec ` # fact-ok` dans le message — l'autorisation restera dans l'historique."
 )
@@ -2709,48 +2508,6 @@ MSG_B11 = (
     "Si tu ne conduis pas la campagne, tu n'as rien à prescrire : note-le et continue ton travail.\n"
     "\n"
     "Je te le redirai dans {} cycles si rien ne bouge."
-)
-
-MSG_B8 = (
-    "attente : {} ligne(s) qui attend(ent) le commanditaire sont écrites comme des CONSTATS, pas comme des questions : {}.\n"
-    "\n"
-    "Un constat lui laisse tout le travail — comprendre ce qu'on lui demande, deviner comment répondre, mesurer seul ce qu'il risque à ne pas répondre. Il doit trancher d'un mot, sans rien ouvrir.\n"
-    "\n"
-    "Réécris chacune dans cette forme :\n"
-    "\n"
-    "- [ ] !haut @user **J'autorise le paiement en ligne ? oui / non**\n"
-    "      oui → la boutique encaisse dès lundi ; il me faut ta signature, 20 min.\n"
-    "      non → on ouvre sans encaissement, les clients paient à la livraison.\n"
-    "      motif → argent : un encaissement réel sur le compte de la société.\n"
-    "      fini quand → tu ouvres la boutique et un paiement d'essai passe.\n"
-    "      Ça attend depuis 4 jours ; j'ai continué sur le reste.\n"
-    "\n"
-    "Le libellé porte la question ET les réponses possibles. Dessous, une ligne par réponse : ce qu'elle DÉCLENCHE, pas ce qu'elle signifie. Trois voies : numérote-les, il répond « 2 ».\n"
-    "\n"
-    "La dernière ligne est obligatoire : `fini quand → …`, ce que l'HUMAIN doit voir pour considérer la chose réglée. Pas une commande, pas un `↻` : ce qu'il constate, lui, de son côté. Sans elle, il n'a que ta parole.\n"
-    "\n"
-    "Et si tu ne sais pas quoi faire de l'une des réponses, la question n'est pas prête — elle n'a rien à faire dans sa liste.\n"
-    "\n"
-    "Le motif est obligatoire : `motif → …`, un seul mot de cette liste — irréversible, production, argent, données, hors du poste, cap, périmètre.\n"
-    "\n"
-    "Une question que tu as déjà posée dans ce tour l'est : ne la recopie pas. Une question que tu n'as pas encore posée, pose-la aux boutons de l'app (AskUserQuestion).\n"
-    "\n"
-    "Je te le redemanderai au plus une fois encore par ligne : c'est un avertissement, pas un blocage permanent."
-)
-
-MSG_B8_MOTIF = (
-    "attente : {} question(s) pour le commanditaire ne disent pas pourquoi elles lui reviennent : {}.\n"
-    "\n"
-    "Il répond « 1 » à presque tout : une question dont la réponse va de soi lui coûte une décision pour rien, et elle t'arrête. Le socle le dit déjà — réversible : avance, note l'hypothèse.\n"
-    "\n"
-    "Pour chacune, une des deux voies :\n"
-    "\n"
-    "1. Elle lui revient vraiment → ajoute sous elle `motif → …`, un seul mot de cette liste : irréversible, production, argent, données, hors du poste, cap, périmètre. Puis pose-la aux boutons de l'app (AskUserQuestion), `Motif → …` dans le texte de la question, et attends sa réponse.\n"
-    "2. Aucun de ces motifs ne tient → elle n'est pas pour lui. Décide toi-même, note l'hypothèse dans les décisions, retire la ligne de sa liste, et dis-lui en fin de tour ce que tu as fait et comment le défaire.\n"
-    "\n"
-    "Si la réponse est un fait que tu peux mesurer (une revue est-elle soumise ? un fichier existe-t-il ?), ce n'est pas une question : mesure-le.\n"
-    "\n"
-    "Je te le redemanderai au plus une fois encore par ligne : c'est un avertissement, pas un blocage permanent."
 )
 
 MSG_B10 = (
@@ -2793,18 +2550,6 @@ MSG_B9 = (
     "ET DANS LES DEUX CAS, TU AS AFFIRMÉ QUELQUE CHOSE DE FAUX : ou bien le constat, ou bien le contrôle. C'est le seul endroit de la chaîne où on le sait avec certitude. Dans `~/.claude/rechutes.md`, au-dessus de la ligne « ÉCRITURE » (le reste n'est jamais relu) : qu'aurait-il fallu vérifier avant ? Affûte le titre en gras d'une question existante si elle dit déjà à peu près ça, sinon ajoute une question — la même leçon apprise deux fois est une seule règle."
 )
 
-MSG_B18 = (
-    "attente : ton message annonce qu'une décision du commanditaire est attendue, sans la lui poser : « {} ».\n"
-    "\n"
-    "Il doit alors demander laquelle. Une décision qu'on annonce, on la pose : avec les boutons de l'app (AskUserQuestion), question fermée, voies numérotées, ce que chacune déclenche — et tu attends sa réponse. Note-la aussi `@user` dans ton todo, avec son `motif → …`, pour qu'elle ne se perde pas.\n"
-    "\n"
-    "Si elle ne lui revient pas (aucun motif : irréversible, production, argent, données, hors du poste, cap, périmètre), décide toi-même, note l'hypothèse dans les décisions, et retire la phrase.\n"
-    "\n"
-    "Si les boutons te manquent, écris la question en entier dans ton message, voies numérotées comprises — jamais « ta réponse est attendue » seule.\n"
-    "\n"
-    "Je ne te le redemande pas une seconde fois : c'est un avertissement, pas un blocage permanent."
-)
-
 MSG_B19 = (
     "attente : tu poses une question au commanditaire en clair, alors que les boutons de l'app sont là : « {} ».\n"
     "\n"
@@ -2820,15 +2565,7 @@ MSG_B17 = (
     "\n"
     "{}\n"
     "\n"
-    "L'humain n'a pas de terminal (app à distance) : demande-lui de répondre, d'approuver une demande de permission ou de changer de mode — jamais de taper. Si un geste qu'il a approuvé est refusé par le contrôleur du mode auto, demande-lui de passer du mode auto au mode edit, puis réessaie. Réécris ton message sans cette ligne.\n"
-    "\n"
-    "Je ne te le redemande pas une seconde fois : c'est un avertissement, pas un blocage permanent."
-)
-
-MSG_B17_REFUS = (
-    "attente : le contrôleur du mode auto a refusé un geste pendant ce tour ({} — {}).\n"
-    "\n"
-    "Si l'humain a approuvé ce geste, demande-lui de passer du mode auto au mode edit dans l'app, puis réessaie. Jamais de commande à lui faire taper : il n'a pas de terminal (app à distance). Ne contourne pas le refus par un autre chemin. Si le geste n'a pas été approuvé, dis-le-lui en clair.\n"
+    "L'humain n'a pas de terminal (app à distance) : demande-lui de répondre, d'approuver une demande de permission ou de changer de mode — jamais de taper. Réécris ton message sans cette ligne.\n"
     "\n"
     "Je ne te le redemande pas une seconde fois : c'est un avertissement, pas un blocage permanent."
 )

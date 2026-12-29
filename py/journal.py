@@ -1,8 +1,6 @@
 # -*- coding: utf-8 -*-
 """LE JOURNAL — hook PostToolUse (Bash), sur `git commit`.
 
-Port de `harnais/src/journal.rs` (0.12.8).
-
 Écrit ce qui a été commité dans `.logs/<jour>.md`, et
 `.logs/<jour>-<agent>.md` en multi-agents. Il répond à une question que
 l'instantané d'état ne sait pas traiter : **qu'est-ce qui a été fait, jour par
@@ -32,7 +30,7 @@ DOSSIER = ".logs"
 # Nombre de fichiers listés dans une entrée avant « … ».
 MAX_FICHIERS = 40
 
-# Les blancs de Rust (`char::is_whitespace`, propriété White_Space) — pas ceux de
+# Les blancs d'Unicode (White_Space) — pas ceux de
 # `str.strip()` de Python, qui y ajoute \x1c-\x1f.
 BLANCS = ("\t\n\x0b\x0c\r \x85\xa0       "
           "         　")
@@ -105,7 +103,6 @@ def _slug(nom):
 
 
 def _mot(c):
-    # `char::is_alphanumeric` en Rust, plus `_`.
     return c.isalnum() or c == "_"
 
 
@@ -152,7 +149,7 @@ def main(entree):
     # LE CHEMIN « RIEN À FAIRE », SANS IMPORT. La commande doit contenir
     # `commit` pour être un commit ; le texte JSON ne la déguise qu'avec une
     # échappation `\uXXXX`, que l'on envoie alors au chemin complet. Ce test de
-    # sous-chaîne ne laisse donc jamais passer un commit que le Rust verrait.
+    # sous-chaîne ne laisse donc jamais passer un commit.
     if "commit" not in entree and "\\u" not in entree:
         return
     import json
@@ -245,7 +242,7 @@ def _refuse(c):
 
 
 def _lignes(texte):
-    """`str::lines()` de Rust : coupe sur `\\n` seulement, retire un `\\r` final
+    """Les lignes d'un texte : coupe sur `\\n` seulement, retire un `\\r` final
     devant un `\\n`."""
     morceaux = texte.split("\n")
     sortie = []

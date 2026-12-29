@@ -6,10 +6,9 @@ la clé est le CHEMIN, donc un projet copié dans le scratchpad n'a pas de
 mémoire, et la branche restait éteinte des deux côtés. Une comparaison qui ne
 touche jamais un chemin de code ne dit rien de ce chemin.
 
-FIGÉ LE 10/09/2026 (lot 0) : le côté Python vit dans `temoins/briefing-mem.json`,
-`--gel` le reproduit. Les dates sont masquées une par une — `<auj>`, `<auj-40>` —
-pour qu'un témoin daté ne cesse pas de valoir à minuit sans qu'un chiffre faux
-puisse s'y cacher.
+Les dates sont masquées une par une — `<auj>`, `<auj-40>` — pour qu'un témoin
+daté ne cesse pas de valoir à minuit sans qu'un chiffre faux puisse s'y cacher.
+`--gel` le refait avec le programme d'aujourd'hui.
 
 On fabrique donc la mémoire À L'ADRESSE du bac à sable, avec un ménage vieux de
 40 jours et des notes jamais servies. Elle est retirée à la fin.
@@ -20,30 +19,25 @@ import temoins
 
 S = pathlib.Path(sys.argv[1])/"bfmem"
 temoins.efface(S); S.mkdir(parents=True)
-PY = str(pathlib.Path.home()/".claude/hooks/briefing.py")
-RS = os.environ.get("HARNAIS_BIN") or str(pathlib.Path.home()/"Agentic/claude-harnais/bin/harnais")
+DEPOT = pathlib.Path(__file__).resolve().parent.parent
+RS = os.environ.get("HARNAIS_BIN") or str(DEPOT/"bin/harnais")
 AUJ = datetime.date.today()
 
 d = S/"projet"; d.mkdir()
 g = lambda *a: subprocess.run(["git","-C",str(d)]+list(a), capture_output=True, text=True)
 g("init","-q","-b","main"); g("config","user.name","M"); g("config","user.email","m@x")
-(d/".fact").mkdir(); (d/".mind").mkdir()
-(d/".fact/base.md").write_text("---\ncap: un cap\n---\n\n## Nature\n")
-(d/".mind/state.md").write_text(f"---\nmaj: {AUJ.isoformat()}\nsante: verte\njalon: J\n---\n")
-(d/".mind/todo.md").write_text("- [ ] @user **Une question ? 1 / 2**\n")
+(d/"brain/fact").mkdir(parents=True); (d/"brain/mind").mkdir()
+(d/"brain/fact/base.md").write_text("---\ncap: un cap\n---\n\n## Nature\n")
+(d/"brain/mind/state.md").write_text(f"---\nmaj: {AUJ.isoformat()}\nsante: verte\njalon: J\n---\n")
+(d/"brain/mind/todo.md").write_text("- [ ] @user **Une question ? 1 / 2**\n")
 g("add","-A"); g("commit","-q","-m","socle")
 
-# LA CLÉ EST CELLE QUE CLAUDE CODE ÉCRIT : un tiret par caractère non
-# alphanumérique, jamais fondus. Elle effondrait les séparateurs consécutifs
-# jusqu'au 10/09/2026, pour rester identique au repli Python — repli supprimé
-# depuis. Un bac à sable sous un dossier jetable profond porte des tirets
-# consécutifs : ce contrôle fabriquait donc sa mémoire à une adresse où le
-# programme corrigé ne regarde plus.
+# La clé de Claude Code : un tiret par caractère non alphanumérique, jamais fondus.
 slug = "".join(c if c.isalnum() and c.isascii() else "-"
                for c in str(d.resolve()))
 # LA MAISON EST CELLE DU BAC (21/12/2026). Le contrôle écrivait sa mémoire
 # fabriquée dans le VRAI `~/.claude/projects/` du poste, et le briefing y lisait
-# le compte de celui qui lance le banc (forfait, ligne « Sous-agents ») : un
+# le compte de celui qui lance le banc (ses réglages) : un
 # même code rendait un bloc différent selon le poste.
 MAISON = S/"maison"
 mem = MAISON/".claude/projects"/slug/"memory"
@@ -70,7 +64,7 @@ def lance(argv):
     except Exception: return None
 
 GEL  = temoins.gel_demande()
-ARGV = ["python3", PY] if GEL else [RS, "briefing"]
+ARGV = [RS, "briefing"]
 # Le programme comparé doit avoir DÉMARRÉ avant qu'on juge quoi que ce soit :
 # un lanceur mort rend une sortie qu'on confondrait avec un verdict (23/09/2026).
 temoins.exige_que_ca_demarre(ARGV)
@@ -97,49 +91,12 @@ if GEL:
            ("usage-reecrit", "le registre après passage du hook",
             produit["usage-reecrit"])]
     f = temoins.fige("briefing-mem", cas, ("briefing-servi", "usage-reecrit"),
-                     [PY], MASQUE)
+                     [DEPOT/"py/briefing.py", DEPOT/"py/usage.py"], MASQUE)
     temoins.efface(mem.parent)
     print("témoin figé :", f)
     sys.exit(0)
 
-# ── LE NOM DU CURATEUR A CHANGÉ, ET C'EST UNE DIVERGENCE DATÉE ──────────────
-# Le 11/09/2026 le curateur entre dans le paquet (décision du commanditaire, après un
-# audit) : le briefing cite `harnais curateur`, qui existe partout, au lieu de
-# `claude-memoire`, qui n'existait que sur ce Mac. Le témoin porte l'ancien
-# nom : on le remplace de SON côté seulement, et on exige que le remplacement
-# ait eu lieu — un témoin qui ne porterait plus l'ancien nom voudrait dire
-# qu'on a refigé sans retirer ceci.
-ANCIEN, NOUVEAU = "`claude-memoire` pour voir", "`harnais curateur` pour voir"
-_renomme = [0]
-# LA DIVERGENCE VOULUE DU LOT 3.1 (plan approuvé le 20/12/2026) — elle remplace
-# celle du 12/10/2026 (`workflow.md` annoncé ABSENT pour tous), devenue sans
-# objet : une fiche naît avec son premier fait, et le briefing ne liste plus une
-# fiche du socle absente. Retirée côté TÉMOIN (`temoins.sans_fiches_vides`),
-# comme dans `diff-briefing.py` ; elle doit mordre au moins une fois.
-_fiches = [0]
-# LOT 3.5 : la ligne « état » sans alarme de fraîcheur (`temoins.sans_fraicheur`).
-_fraicheur = [0]
-# La ligne `parcours:` de la 0.20.12 n'est plus retirée (lot 5, 21/12/2026) : ces
-# cas ne la recevaient que sous la forme « parcours: aucun », que le briefing tait
-# désormais. Comme dans `diff-briefing.py`, son retour serait un écart.
-def renomme(x, cote):
-    if cote == "temoin":
-        if isinstance(x, str) and ANCIEN in x:
-            _renomme[0] += 1
-            x = x.replace(ANCIEN, NOUVEAU)
-        return temoins.sans_fraicheur(temoins.sans_fiches_vides(x, (), _fiches), _fraicheur)
-    return x
-
-ecarts, ligne = temoins.compare("briefing-mem", produit, MASQUE, renomme)
-if not _fraicheur[0]:
-    ecarts.append("DIVERGENCE DÉCLARÉE SANS OBJET (lot 3.5) — aucune ligne « état » à "
-                  "fraîcheur dans le témoin : retirer `sans_fraicheur` de ce contrôle.")
-if not _renomme[0]:
-    ecarts.append("DIVERGENCE DÉCLARÉE SANS OBJET — le témoin ne cite plus "
-                  "`claude-memoire` : retirer le renommage de ce contrôle.")
-if not _fiches[0]:
-    ecarts.append("DIVERGENCE DÉCLARÉE SANS OBJET — le témoin ne porte plus de fiche "
-                  "ABSENT : retirer l'exception du lot 3.1.")
+ecarts, ligne = temoins.compare("briefing-mem", produit, MASQUE)
 ecarts = alertes + ecarts
 print("%s · %s" % (ligne, ligne_mem[0] if ligne_mem else "AUCUNE ligne mémoire"))
 print()

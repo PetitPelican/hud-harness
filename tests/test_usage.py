@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Port des `#[test]` de `harnais/src/usage.rs` (5 tests)."""
+"""Les essais de le compteur d'usage de la mémoire."""
 import json
 import os
 import shutil
@@ -112,7 +112,7 @@ class CheminsWindows(unittest.TestCase):
 
 
 class CasLimites(unittest.TestCase):
-    """Cas limites vérifiés contre le Rust 0.12.8 (même `.usage.json` octet pour octet)."""
+    """Cas limites du compteur, `.usage.json` comparé à l'octet."""
 
     def test_le_compte_boucle_au_plus_grand_i64(self):
         """`i64::MAX + 1` rend `i64::MIN` (mode release) ; un cran avant, le compte monte

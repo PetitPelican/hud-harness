@@ -82,7 +82,30 @@ class FileHud(unittest.TestCase):
         self.assertIn("file HUD", s)
         self.file(["encore une retouche", "et le logo"])
         self.assertNotIn("file HUD", self.fin("Une retouche faite.")[1], "une relance par tour")
-        self.assertIn("file HUD", self.fin("Une retouche faite.", tour="t2")[1], "le tour suivant le redit")
+        self.assertIn("file HUD", self.fin("Une retouche faite.", tour="t2")[1],
+                      "une demande jamais dite se dit, quelle que soit la fin")
+
+    def test_ce_que_l_agent_sait_deja_ne_le_renvoie_que_s_il_conclut(self):
+        """29/12 : la fin demandée par la garde (« fait, reste ») était renvoyée quand même."""
+        self.file(["puis le logo"])
+        self.message()
+        self.assertNotIn("file HUD", self.fin("Une retouche faite, reste le logo.")[1])
+        self.assertIn("file HUD", self.fin("Tout est fini.")[1], "TÉMOIN : le vrai crochet lit la fin")
+        # Les autres tournures sans processus : le crochet vient d'être prouvé.
+        sys.path.insert(0, os.path.dirname(MAIN))
+        import file_hud
+        etat = os.path.join(self.d, "etat")
+        with mock.patch.dict(os.environ, HOME=self.d,
+                             CLAUDE_PLUGIN_DATA=os.path.join(self.d, "data")):
+            dit = lambda t: file_hud.garde(SID, None, etat, t) is not None  # noqa: E731
+            for t in ("Corrigé. Reste : publier la version.", "",
+                      "La 1.3.2 est publiée ; le logo n'est pas terminé."):
+                self.assertFalse(dit(t), t)
+            for t in ("C'est terminé.", "Il ne reste plus rien à faire.", "Rien d'autre à faire.",
+                      "Prêt à pousser.", "Je peux publier la version.",
+                      "Tu veux que je pousse la branche ?", "Je publie la 1.4.0 ?"):
+                self.assertTrue(dit(t), t)
+                shutil.rmtree(etat)
 
     def test_file_en_pause_dite_aussi(self):
         self.file(["x"], paused=True)

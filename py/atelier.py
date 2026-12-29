@@ -1,8 +1,6 @@
 # -*- coding: utf-8 -*-
 """MONTER UN ATELIER sur une machine neuve — pas un projet, la couche au-dessus.
 
-Port de `harnais/src/atelier.rs` (Rust, 0.12.8) ; le Rust gagne.
-
     <racine>/CLAUDE.md      la MÉTHODE, héritée par tout agent d'un sous-dossier
     <racine>/<cto>/         le poste du CTO, harnais posé, dépôt git
 
@@ -21,9 +19,7 @@ porte l'invariant, le projet ajoute son rôle par-dessus.
 
 **À blanc par défaut.** `--go` pour écrire. Rien n'est jamais écrasé.
 
-DIVERGENCE CONNUE avec le Rust : les gabarits ne sont plus COMPILÉS dans le
-programme (`include_str!`), ils se lisent à l'appel dans `skills/agentic-init/
-templates/` du paquet, à côté de `py/`.
+Les gabarits se lisent à l'appel, dans `skills/agentic-init/templates/` du paquet.
 """
 import os
 import sys
@@ -196,8 +192,6 @@ def main(args):
     # s'apprendrait depuis la racine serait rangé sous une clé que le CTO
     # n'ouvrira jamais.
     barre = "─" * 72
-    # Les lignes se suivent SANS indentation : en Rust, `\` en fin de ligne d'un
-    # littéral avale aussi les espaces de la ligne suivante (mesuré contre le binaire).
     _p("\n%s\n  L'ATELIER EST EN PLACE. CETTE SESSION N'A PLUS D'OBJET.\n\n"
        "Avant de la fermer, remplir la mémoire de `%s` : cette session est la seule\n"
        "à savoir ce qui vient d'être monté.\n\n"

@@ -2,15 +2,11 @@
 """LE MÉNAGE D'UN PROJET — ou de tout un atelier — sans jamais décider à la
 place de quelqu'un.
 
-Port de `harnais/src/menage.rs` (Rust, 0.12.8) ; le Rust gagne. (Le Rust avait
-été porté de `agentic-clean.py` le 11/09/2026 : le script n'existait qu'en
-Python, donc échouait en silence sur le PC Windows.)
-
 Trois familles, rendues SÉPARÉMENT parce qu'elles n'ont pas la même nature :
 
   1. CACHES RÉGÉNÉRABLES  supprimés (sous `--apply`), avec la commande qui les
                           refait. Un `node_modules` n'est pas une donnée.
-  2. RÉSIDUS DE MIGRATION listés seulement. Ce sont des phrases que quelqu'un a
+  2. RÉSIDUS              listés seulement. Ce sont des phrases que quelqu'un a
                           écrites ; seul l'agent du projet sait si elles sont
                           reprises ailleurs.
   3. MÉMOIRE HYPERTROPHIÉE listée seulement. Trier, c'est choisir ce qu'on
@@ -18,12 +14,7 @@ Trois familles, rendues SÉPARÉMENT parce qu'elles n'ont pas la même nature :
 
 **Dry-run par défaut.** `--apply` n'agit QUE sur la famille 1.
 
-LE PORTAGE EST À L'OCTET, bizarreries comprises : il rend ce que rendait le
-Python sur l'atelier fabriqué de `controles/corpus-menage.sh`, et le témoin
-figé AVANT le retrait du script le prouve. Deux bizarreries connues sont
-gardées exprès pour cette raison, et se corrigent à part, en le disant :
-la « plus ancienne date » est triée comme du texte, et un projet en
-`brain/` voit sa mémoire cherchée dans `.memory/`.
+Bizarrerie connue : la « plus ancienne date » est triée comme du texte.
 """
 import os
 import stat
@@ -71,11 +62,9 @@ def ne_pas_descendre(nom):
     return est_cache(nom) or nom == ".git"
 
 
-# `MONTENT` nomme des fichiers qui ont une place ailleurs, `ANCIENS` des
-# fichiers qui n'en ont plus. Tout le reste de `docs/` est de la matière de
-# domaine, qu'on se garde de signaler.
+# Des noms d'état ou de faits, qui ont leur place dans la mémoire. Tout le reste de
+# `docs/` est de la matière de domaine, qu'on se garde de signaler.
 MONTENT = ["state.md", "rules.md", "architecture.md"]
-ANCIENS = ["charter.md", "business.md", "clients.md", "overview.md"]
 # `docs/` ne contient que de l'écrit à la main (règle du 04/09/2026).
 GENERE = [".pdf", ".html", ".png", ".jpg", ".jpeg", ".zip", ".docx", ".xlsx", ".svg"]
 SEUIL_LIGNES = 500
@@ -171,14 +160,11 @@ def est_lien(p):
     return os.path.islink(p)
 
 
-def dossier_memoire(projet):
-    """`docs/` après migration (`.fact/` ou `brain/fact/`), `.memory/` avant. La
-    FORME décide, jamais la simple présence d'un `docs/`. Jusqu'au 26/11/2026,
-    seule `.fact/` comptait : un projet `brain/` taisait un `docs/` trop gros."""
-    if os.path.isdir(os.path.join(projet, ".fact")) or \
-            os.path.isdir(os.path.join(projet, "brain", "fact")):
-        return os.path.join(projet, "docs")
-    return os.path.join(projet, ".memory")
+def au_harnais(projet):
+    """Le projet porte-t-il des faits (`brain/fact/`, ou `fact/` en équipe) ? Un
+    `docs/` hors harnais est de la documentation : rien à y signaler."""
+    return os.path.isdir(os.path.join(projet, "brain", "fact")) or (
+        os.path.isdir(os.path.join(projet, "fact")) and os.path.isdir(os.path.join(projet, "agents")))
 
 
 def poids(chemin, vus):
@@ -344,8 +330,8 @@ def fichiers_sous(d):
     return out
 
 
-def mot_rust(c):
-    """Un caractère `\\w` au sens du crate `regex` (Unicode) : alphabétique, marque,
+def est_mot(c):
+    """Un caractère `\\w` au sens d'Unicode : alphabétique, marque,
     chiffre décimal, ponctuation de liaison (Pc), `Join_Control`. Python ne dit
     pas la même chose : son `\\w` ignore les marques, `‿` et U+200D, et accepte
     `²` ou `½` — d'où des `\\b` qui ne tombent pas au même endroit (mesuré contre
@@ -358,12 +344,12 @@ def mot_rust(c):
 
 def _frontiere_apres(texte, fin):
     """`\\b` après un caractère de mot : vrai à la fin du texte, ou devant un non-mot."""
-    return fin >= len(texte) or not mot_rust(texte[fin])
+    return fin >= len(texte) or not est_mot(texte[fin])
 
 
 def _frontiere_avant(texte, debut):
     """`\\b` avant un caractère de mot : vrai au début du texte, ou derrière un non-mot."""
-    return debut == 0 or not mot_rust(texte[debut - 1])
+    return debut == 0 or not est_mot(texte[debut - 1])
 
 
 def _cherche_borne(motif, texte, avant, apres):
@@ -383,13 +369,10 @@ def _cherche_borne(motif, texte, avant, apres):
 def famille_residus(projet, rap):
     """Listée, jamais supprimée."""
     import re
-    memoire = dossier_memoire(projet)
-    nom_mem = nom_de(memoire)
-    cerveau = os.path.isdir(os.path.join(projet, "brain", "fact")) and \
-        not os.path.isdir(os.path.join(projet, ".fact"))
-    if nom_mem == "docs" and os.path.isdir(memoire):
+    docs = os.path.join(projet, "docs")
+    if au_harnais(projet) and os.path.isdir(docs):
         genere = []
-        for f in fichiers_sous(memoire):
+        for f in fichiers_sous(docs):
             e = extension(os.path.basename(f))
             if e is not None and ("." + e.lower()) in GENERE:
                 genere.append(nom_de(f))
@@ -399,31 +382,18 @@ def famille_residus(projet, rap):
             rap.residus.append("docs/ porte %d fichier(s) qui ressemblent à des sorties de build "
                                "(%s%s) : `docs/` ne contient que de l'écrit à la main — les sortir vers `site/` ou un dossier de build."
                                % (len(genere), tete, ", …" if len(genere) > 5 else ""))
-    if os.path.isdir(memoire):
-        for f in entrees(memoire):
-            if not os.path.isfile(f) or extension(os.path.basename(f)) != "md":
-                continue
-            n = nom_de(f)
-            # La forme `brain/` range ses faits sous `brain/` : nommer l'ancien
-            # `.fact/` à ce projet l'enverrait vers un dossier qui n'existe plus.
-            fa, mi = ("brain/fact/", "brain/mind/") if cerveau else (".fact/", ".mind/")
-            if n in MONTENT:
-                rap.residus.append("%s/%s dit des FAITS ACTUELS : MONTE dans %s ou "
-                                   "%s, il y a déjà sa place" % (nom_mem, gauche(n, 33), fa, mi))
-            elif n in ANCIENS:
-                rap.residus.append("%s/%s taxonomie d'avant le 02/09/2026 : à trier, son "
-                                   "contenu se répartit entre %s, %s et docs/" % (nom_mem, gauche(n, 33), fa, mi))
-        archive = os.path.join(memoire, "archive")
+        ou = ("brain/fact/ ou brain/mind/" if os.path.isdir(os.path.join(projet, "brain", "fact"))
+              else "fact/ ou agents/<nom>/")
+        for f in entrees(docs):
+            if os.path.isfile(f) and nom_de(f) in MONTENT:
+                rap.residus.append("docs/%s dit des FAITS ACTUELS : MONTE dans %s, il y a déjà sa place"
+                                   % (gauche(nom_de(f), 33), ou))
+        archive = os.path.join(docs, "archive")
         if os.path.isdir(archive):
-            fs = fichiers_sous(archive)
-            couverts = [nom_de(p) for p in fs if nom_de(p) in MONTENT or nom_de(p) in ANCIENS]
-            n_couverts = len(couverts)
-            couverts = sorted(set(couverts))
-            rap.residus.append("docs/archive/%s %d fichier(s), %.1f Mo — dont %d repris "
-                               "par .mind/ (%s)" % (gauche("", 25), len(fs), mo(poids(archive, set())), n_couverts,
-                                                    ", ".join(couverts) if couverts else "aucun"))
-    # `(?i)` : Unicode des deux côtés. Le `\b` du Rust, lui, se refait à la main
-    # (`mot_rust`) ; `~\Z` pour le `$` du Rust (fin de texte, jamais avant un `\n`).
+            rap.residus.append("docs/archive/%s %d fichier(s), %.1f Mo"
+                               % (gauche("", 25), len(fichiers_sous(archive)), mo(poids(archive, set()))))
+    # `(?i)` : Unicode des deux côtés. Le `\b`, lui, se refait à la main
+    # (`est_mot`) ; `~\Z` pour `$` (fin de texte, jamais avant un `\n`).
     reg_b = re.compile(r"\.(bak|old|orig|sav)", re.IGNORECASE)
     reg_c = re.compile(r"\.bak[-.]|\.avant[-.]|~\Z", re.IGNORECASE)
     pile = [projet]
@@ -448,7 +418,7 @@ def famille_residus(projet, rap):
 
 
 def lignes(s):
-    """`str::lines` de Rust : coupe sur `\\n`, ôte un `\\r` AVANT un `\\n`, rien d'autre."""
+    """Les lignes d'un texte : coupe sur `\\n`, ôte un `\\r` AVANT un `\\n`, rien d'autre."""
     if not s:
         return []
     parts = s.split("\n")
@@ -461,12 +431,12 @@ def lignes(s):
 def famille_memoire(projet, rap):
     """Listée, jamais touchée. Trier, c'est choisir ce qu'on oublie."""
     import re
-    memoire = dossier_memoire(projet)
-    if not os.path.isdir(memoire):
+    docs = os.path.join(projet, "docs")
+    if not au_harnais(projet) or not os.path.isdir(docs):
         return
-    # Les deux `\b` de chaque branche se refont à la main (`mot_rust`) : voir `_cherche_borne`.
+    # Les deux `\b` de chaque branche se refont à la main (`est_mot`) : voir `_cherche_borne`.
     date = re.compile(r"(20\d\d)[-/](\d\d)[-/](\d\d)|(\d\d)/(\d\d)/(20\d\d)")
-    fs = [f for f in fichiers_sous(memoire) if extension(os.path.basename(f)) == "md"]
+    fs = [f for f in fichiers_sous(docs) if extension(os.path.basename(f)) == "md"]
     fs.sort()
     for f in fs:
         try:

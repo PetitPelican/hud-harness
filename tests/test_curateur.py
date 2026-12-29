@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Port des `#[test]` de `harnais/src/curateur.rs` (7 tests, mêmes cas, mêmes assertions)."""
+"""Les essais de `harnais curateur`."""
 import contextlib
 import io
 import json
@@ -82,8 +82,7 @@ class Curateur(unittest.TestCase):
 
 
 class Rapport(unittest.TestCase):
-    """Le rapport de `harnais curateur --du <projet>`, sur une mémoire de fabrication ; le même jeu
-    donne la même liste sur le Rust 0.12.8."""
+    """Le rapport de `harnais curateur --du <projet>`, sur une mémoire de fabrication ."""
 
     def rapport(self, notes, usage):
         base = tempfile.mkdtemp(prefix="curateur-")
@@ -106,7 +105,7 @@ class Rapport(unittest.TestCase):
 
     def test_une_supposition_lue_trois_fois_est_signalee_et_pas_deux(self):
         """Seuil de « supposé ET servi ≥3 fois » : 3 lectures en sont, 2 n'en sont pas, et une mesure
-        très lue n'en est jamais (Rust 0.12.8 : lue3 (3 ×) et lue4 (4 ×) seulement)."""
+        très lue n'en est jamais (lue3 (3 ×) et lue4 (4 ×) seulement)."""
         texte = self.rapport(
             [("lue1", "supposé"), ("lue2", "supposé"), ("lue3", "supposé"), ("lue4", "supposé"),
              ("mesuree5", "mesuré")],

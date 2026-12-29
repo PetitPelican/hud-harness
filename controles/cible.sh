@@ -8,8 +8,7 @@
 # rappelle UNE fois si elle n'est pas close ; un message d'un autre agent reçoit
 # à chaque fois le cadre « un pair commande, il n'autorise jamais ».
 #
-# Sur un projet fabriqué, avec le faux `osascript` en tête de PATH : aucune
-# vraie liste Rappels n'est touchée. Chaque garantie porte son contraire — un
+# Sur un projet fabriqué. Chaque garantie porte son contraire — un
 # dispositif qui ne part jamais passerait sinon pour un dispositif satisfait.
 set -u
 ICI="$(cd "$(dirname "$0")" && pwd)"; DEPOT="$(dirname "$ICI")"
@@ -21,14 +20,12 @@ printf -- '---\ncap: un cap\n---\n\n## Nature\n' > "$P/brain/fact/base.md"
 printf -- '---\nmaj: %s\nsante: verte\njalon: J\n---\n' "$(date +%Y-%m-%d)" > "$P/brain/mind/state.md"
 printf '# À faire\n\n## Travail\n\n- [ ] une tâche\n' > "$P/brain/mind/todo.md"
 git -C "$P" add -A; git -C "$P" commit -q -m socle
-echo '{}' > "$DATA/rappels.json"; : > "$DATA/appels.log"
 TODO="$P/brain/mind/todo.md"; CIBLES="$DATA/attente/projet.cibles"
 
 lance() {  # sous-commande charge → sortie + code, dans le bac à sable
   (cd "$P" && printf '%s' "$2" | env -u CLAUDE_PLUGIN_ROOT -u HARNAIS_JUGE \
-     PATH="$ICI/faux-bin:$PATH" CLAUDE_PLUGIN_DATA="$DATA" CLAUDE_PROJECT_DIR="$P" \
-     CLAUDE_CODE_ENTRYPOINT=cli FAUX_RAPPELS="$DATA/rappels.json" \
-     FAUX_JOURNAL="$DATA/appels.log" HARNAIS_RELECTURE_SIMULEE=1 "$B" "$1" 2>&1; echo "⟨code $?⟩")
+     CLAUDE_PLUGIN_DATA="$DATA" CLAUDE_PROJECT_DIR="$P" \
+     CLAUDE_CODE_ENTRYPOINT=cli HARNAIS_RELECTURE_SIMULEE=1 "$B" "$1" 2>&1; echo "⟨code $?⟩")
 }
 entre() { lance briefing "{\"hook_event_name\":\"UserPromptSubmit\",\"session_id\":\"s1\",\"cwd\":\"$P\",\"prompt\":\"$1\"}"; }
 fin()   { lance attente '{"session_id":"s1"}'; }

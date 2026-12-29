@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Port des `#[test]` de `harnais/src/journal.rs` (4 tests)."""
+"""Les essais de le journal des commits."""
 import os
 import sys
 import unittest
@@ -20,12 +20,11 @@ class Essais(unittest.TestCase):
         self.assertFalse(est_un_commit("git push"))
         self.assertFalse(est_un_commit("commit"))
         self.assertFalse(est_un_commit(""))
-        # ET SES FAUX POSITIFS, qui sont ceux de la version Python — MESURÉS,
+        # ET SES FAUX POSITIFS — MESURÉS,
         # pas supposés : le motif attrape aussi `git log … | grep commit`. Ils
         # sont sans effet parce que le garde suivant regarde HEAD : l'empreinte
-        # est déjà journalisée, donc rien n'est écrit. Un test qui les
-        # interdirait ferait DIVERGER le portage.
-        self.assertTrue(est_un_commit("echo git et commit"), "faux positif partagé avec Python")
+        # est déjà journalisée, donc rien n'est écrit.
+        self.assertTrue(est_un_commit("echo git et commit"), "faux positif connu, sans effet")
         self.assertTrue(est_un_commit("git log --format=%s | grep commit"))
 
     def test_l_empreinte_ferme_les_doublons(self):

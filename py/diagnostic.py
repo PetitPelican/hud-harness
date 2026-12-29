@@ -1,17 +1,14 @@
 # -*- coding: utf-8 -*-
 """`harnais diagnostic` — CE QUE JE TROUVE, ET CE QUE JE NE TROUVE PAS.
 
-Port de `harnais/src/diagnostic.rs` (Rust, 0.12.8).
-
 POURQUOI CETTE SOUS-COMMANDE EXISTE. Demandée le 10/09/2026 par l'agent qui
 a éprouvé le paquet sur un poste Windows, après avoir conclu FAUX deux fois
 — et les deux fois pour la même raison : **le harnais ne fait aucun bruit
 quand il autorise**.
 
-  · `memoire` rendait `null` sur un projet parfaitement en forme. C'était le
-    comportement juste — ce module ne répond que pour une mémoire déportée —
-    mais un `null` qui veut dire « forme en place » et un `null` qui veut
-    dire « je n'ai rien trouvé » sont indiscernables dans une sortie muette.
+  · une commande rendait `null` sur un projet parfaitement en forme : un `null`
+    qui veut dire « tout va bien » et un `null` qui veut dire « je n'ai rien
+    trouvé » sont indiscernables dans une sortie muette.
   · une garde a laissé passer trois enregistrements d'affilée. Elle n'était
     pas inerte : sa condition n'était pas réunie. Rien ne le disait.
 
@@ -21,12 +18,6 @@ quand rien ne l'a été, POURQUOI. Jamais un blanc.
 
 Elle ne modifie rien, jamais. C'est la seule sous-commande qu'on peut
 lancer sur un poste inconnu sans rien risquer.
-
-CE QUI A CHANGÉ AU PORTAGE EN PYTHON (les lignes qui parlaient du programme
-natif) : « programme » nomme le point d'entrée Python et on ajoute
-« interpréteur » ; « version · source » rend la version du paquet et
-l'empreinte de `py/` ; et la section « LE REPLI » n'a plus d'implémentation de
-repli à signaler — il n'y a plus qu'une seule implémentation.
 """
 import os
 import sys
@@ -55,7 +46,7 @@ def taille(p):
 
 
 def _nb_lignes(p):
-    """`str::lines().count()` du Rust : un `\\n` final n'ajoute pas de ligne ;
+    """Le nombre de lignes : un `\\n` final n'ajoute pas de ligne ;
     un fichier illisible ou non UTF-8 en compte 0."""
     try:
         with open(p, "rb") as f:
@@ -68,8 +59,7 @@ def _nb_lignes(p):
     return len(parts)
 
 
-def _os_rust():
-    # `std::env::consts::OS`
+def _systeme():
     p = sys.platform
     if p == "darwin":
         return "macos"
@@ -80,8 +70,7 @@ def _os_rust():
     return p
 
 
-def _arch_rust():
-    # `std::env::consts::ARCH`
+def _architecture():
     import platform
     m = platform.machine().lower()
     return {"arm64": "aarch64", "amd64": "x86_64", "x64": "x86_64"}.get(m, m)
@@ -104,7 +93,7 @@ def main(args):
     print("\n  QUI TOURNE")
     version, source = _identite()
     print("  %-26s %s %s" % ("version · source", version, source))
-    print("  %-26s %s / %s" % ("plateforme", _os_rust(), _arch_rust()))
+    print("  %-26s %s / %s" % ("plateforme", _systeme(), _architecture()))
     ici = os.path.dirname(os.path.abspath(__file__))
     dit("programme", os.path.join(ici, "main.py"),
         "chemin du programme introuvable — cas très rare, à signaler")
@@ -168,13 +157,8 @@ def main(args):
     # ── LE PROJET ────────────────────────────────────────────────────────────
     print("\n  LE PROJET, VU DEPUIS %s" % depart)
 
-    # ON DEMANDE AU RÉSOLVEUR. Ce module recomposait ses chemins depuis la
-    # racine du dépôt sans jamais l'appeler — il annonçait donc « absent » sur
-    # un projet à mémoire déportée parfaitement sain. Deux agents l'ont
-    # remonté le 10/09/2026, et l'un d'eux a ANNULÉ une bascule juste à cause
-    # de cette sortie : le harnais servait son état complet au même instant.
-    # Un instrument qui répond à une question plus petite que celle qu'on lui
-    # pose coûte plus cher qu'un instrument absent — on lui obéit.
+    # ON DEMANDE AU RÉSOLVEUR : recomposer les chemins ici annonçait « absent » sur
+    # un projet sain, et un agent a ANNULÉ une bascule juste pour ça (10/09/2026).
     import memoire
     r = memoire.resous(depart)
     print("  %-26s %s" % ("forme du projet", memoire.forme_mot(r.forme)))
@@ -182,6 +166,9 @@ def main(args):
         print("  %-26s — CE PROJET PORTE LES DEUX ARBRES À LA FOIS. C'est" % "")
         print("  %-26s   l'état qu'une migration interrompue laisse ; rien" % "")
         print("  %-26s   ne sera lu au hasard, mais il faut trancher." % "")
+    if r.forme == memoire.Forme.Ancienne:
+        for l in memoire.message_ancienne(r, depart):
+            print("      %s" % l)
     racine = r.racine
     dit("racine du dépôt", racine,
         "aucun dépôt au-dessus de ce dossier : la plupart des gardes ne "
@@ -192,7 +179,7 @@ def main(args):
     if racine is not None:
         dit("faits du projet", taille(r.fact) if (r.fact and os.path.isdir(r.fact)) else None,
             "cherché à %s — le projet n'a pas (encore) cette maison"
-            % (r.fact if r.fact is not None else "(nulle part : forme d'avant migration)"))
+            % (r.fact if r.fact is not None else "(nulle part)"))
         dit("état de l'agent", taille(r.mind) if (r.mind and os.path.isdir(r.mind)) else None,
             "cherché à %s" % (r.mind if r.mind is not None else "(nulle part)"))
         d = os.path.join(racine, "docs")
@@ -203,11 +190,8 @@ def main(args):
             dit(nom, ("%d lignes" % _nb_lignes(p)) if (p is not None and os.path.isfile(p)) else None,
                 "cherché à %s — la garde de fin de tour le réclamera "
                 "dès que du code bougera" % (p if p is not None else "(nulle part)"))
-        # LE PIÈGE NOMMÉ : ce module ne répond que pour une mémoire DÉPORTÉE.
-        # Un `null` ici ne veut PAS dire « cassé ».
-        dit("mémoire déportée", memoire.base(depart),
-            "ce projet garde sa mémoire dans son dépôt — c'est la forme la plus "
-            "courante, et ce n'est PAS une panne")
+        if r.brain_autonome:
+            print("  %-26s oui — `%s` a son propre dépôt" % ("mémoire à part", r.projet))
         import carnet
         e = carnet.espace(depart, False)
         dit("carnet d'équipe", taille(e) if e is not None else None,

@@ -405,8 +405,13 @@ def competences_du_profil(dossier):
     (chemin sous la bibliothèque) et la liste `competences-atelier:` (chemin
     ABSOLU, lu à côté de la fiche : ceux que l'atelier a écrits lui-même)."""
     import outils
+    return competences_de(outils.fiches_de(dossier))
+
+
+def competences_de(fiches):
+    """Les mêmes, pour ces fiches-là."""
     rendu = {}
-    for f in outils.fiches_de(dossier):
+    for f in fiches:
         try:
             with open(f, encoding="utf-8", errors="replace") as h:
                 l = h.read().replace("\r\n", "\n").split("\n")

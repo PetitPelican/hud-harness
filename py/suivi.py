@@ -17,13 +17,10 @@ Aucune durée restante n'est estimée : rien de mesuré ne la soutient aujourd'h
 """
 import json
 import os
-import re
 import subprocess
 import sys
 
 import briefing
-
-_TACHE = re.compile(r"^\s*[-*]\s*\[( |x|X|>|~)\]\s+")
 
 
 def sections(texte):
@@ -71,7 +68,7 @@ def _parcours(nom, etapes):
 def _todo_de(d):
     import memoire
     r = memoire.resous(d)
-    for m in (r.mind, os.path.join(d, "brain", "mind"), os.path.join(d, ".mind"), d):
+    for m in (r.mind, os.path.join(d, "brain", "mind"), d):
         if m and os.path.isfile(os.path.join(m, "todo.md")):
             return os.path.join(m, "todo.md"), r
     return None, r

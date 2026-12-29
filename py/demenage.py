@@ -51,7 +51,6 @@ import subprocess
 import sys
 
 import memoire
-import niveau
 import socle
 from memoire import Forme
 

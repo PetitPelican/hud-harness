@@ -37,7 +37,7 @@
           {
             "type": "command",
             "command": "b=\"${CLAUDE_PLUGIN_ROOT}/bin/harnais\"; [ -f \"$b\" ] && exec sh \"$b\" garde-commande; echo \"harnais : le lanceur du paquet manque dans ${CLAUDE_PLUGIN_ROOT}/bin — la garde des commandes (memoire, Production, coffre, consignes, envois) ne juge pas : on refuse la commande plutot que de la laisser passer. Remettre le paquet en etat : claude plugin update harnais@atelier\" >&2; exit 2",
-            "timeout": 30
+            "timeout": 60
           }
         ],
         "matcher": "Bash|PowerShell"
@@ -47,7 +47,7 @@
           {
             "type": "command",
             "command": "b=\"${CLAUDE_PLUGIN_ROOT}/bin/harnais\"; [ -f \"$b\" ] && exec sh \"$b\" coffre; echo \"harnais : le lanceur du paquet manque dans ${CLAUDE_PLUGIN_ROOT}/bin — le garde du coffre ne juge pas : on refuse plutot que de laisser passer. Remettre le paquet en etat : claude plugin update harnais@atelier\" >&2; exit 2",
-            "timeout": 10
+            "timeout": 60
           }
         ],
         "matcher": "Read|Grep"
@@ -57,12 +57,12 @@
           {
             "type": "command",
             "command": "b=\"${CLAUDE_PLUGIN_ROOT}/bin/harnais\"; [ -f \"$b\" ] && exec sh \"$b\" consignes; echo \"harnais : le lanceur du paquet manque dans ${CLAUDE_PLUGIN_ROOT}/bin — le verrou des consignes ne juge pas : on refuse plutot que de laisser passer. Remettre le paquet en etat : claude plugin update harnais@atelier\" >&2; exit 2",
-            "timeout": 10
+            "timeout": 60
           },
           {
             "type": "command",
             "command": "b=\"${CLAUDE_PLUGIN_ROOT}/bin/harnais\"; [ -f \"$b\" ] && exec sh \"$b\" contournement; echo \"harnais : le lanceur du paquet manque dans ${CLAUDE_PLUGIN_ROOT}/bin — la garde des contournements ne juge pas : on refuse plutot que de laisser passer. Remettre le paquet en etat : claude plugin update harnais@atelier\" >&2; exit 2",
-            "timeout": 10
+            "timeout": 60
           }
         ],
         "matcher": "Edit|Write|MultiEdit|NotebookEdit"
@@ -72,7 +72,7 @@
           {
             "type": "command",
             "command": "b=\"${CLAUDE_PLUGIN_ROOT}/bin/harnais\"; [ -f \"$b\" ] && exec sh \"$b\" ouverture; echo \"harnais : le lanceur du paquet manque dans ${CLAUDE_PLUGIN_ROOT}/bin — le garde de l'ouverture de session ne juge pas : la carte de l'humain reste seule. Remettre le paquet en etat : claude plugin update harnais@atelier\" >&2; exit 1",
-            "timeout": 10
+            "timeout": 60
           }
         ],
         "matcher": "mcp__ccd_session__start_session|mcp__ccd_session__hand_off_to_session|mcp__cockpit__start_session"
@@ -82,7 +82,7 @@
           {
             "type": "command",
             "command": "b=\"${CLAUDE_PLUGIN_ROOT}/bin/harnais\"; [ -f \"$b\" ] && exec sh \"$b\" questions; echo \"harnais : le lanceur du paquet manque dans ${CLAUDE_PLUGIN_ROOT}/bin — le garde des questions ne juge pas : la question part sans filtre. Remettre le paquet en etat : claude plugin update harnais@atelier\" >&2; exit 1",
-            "timeout": 10
+            "timeout": 60
           }
         ],
         "matcher": "AskUserQuestion"
@@ -92,7 +92,7 @@
           {
             "type": "command",
             "command": "b=\"${CLAUDE_PLUGIN_ROOT}/bin/harnais\"; [ -f \"$b\" ] && exec sh \"$b\" accuse; echo \"harnais : le lanceur du paquet manque dans ${CLAUDE_PLUGIN_ROOT}/bin — la garde des accuses ne juge pas : le message part sans filtre. Remettre le paquet en etat : claude plugin update harnais@atelier\" >&2; exit 1",
-            "timeout": 10
+            "timeout": 60
           }
         ],
         "matcher": "SendMessage|mcp__cockpit__send_message"
@@ -102,7 +102,7 @@
           {
             "type": "command",
             "command": "b=\"${CLAUDE_PLUGIN_ROOT}/bin/harnais\"; [ -f \"$b\" ] && exec sh \"$b\" sous-agent; echo \"harnais : le lanceur du paquet manque dans ${CLAUDE_PLUGIN_ROOT}/bin — la garde des sous-agents ne juge pas : on refuse le lancement plutot que de le laisser passer. Remettre le paquet en etat : claude plugin update harnais@atelier\" >&2; exit 2",
-            "timeout": 10
+            "timeout": 60
           }
         ],
         "matcher": "Agent|Task|Workflow"
@@ -112,7 +112,7 @@
           {
             "type": "command",
             "command": "b=\"${CLAUDE_PLUGIN_ROOT}/bin/harnais\"; [ -f \"$b\" ] && exec sh \"$b\" artefacts; echo \"harnais : le lanceur du paquet manque dans ${CLAUDE_PLUGIN_ROOT}/bin — la garde des artefacts ne juge pas : la publication part sans relecture des anciens. Remettre le paquet en etat : claude plugin update harnais@atelier\" >&2; exit 1",
-            "timeout": 10
+            "timeout": 60
           }
         ],
         "matcher": "^(Artifact|mcp__claude[-_]artifacts__(publish_files|publish_version|create_from_type))$"
@@ -177,17 +177,6 @@
             "type": "command",
             "command": "b=\"${CLAUDE_PLUGIN_ROOT}/bin/harnais\"; [ -f \"$b\" ] && exec sh \"$b\" attente; echo \"harnais : le lanceur du paquet manque dans ${CLAUDE_PLUGIN_ROOT}/bin — la fin de tour n'est pas gardee. Remettre le paquet en etat : claude plugin update harnais@atelier\" >&2; exit 1",
             "timeout": 40
-          }
-        ]
-      }
-    ],
-    "PermissionDenied": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "b=\"${CLAUDE_PLUGIN_ROOT}/bin/harnais\"; [ -f \"$b\" ] && exec sh \"$b\" refus-auto; echo \"harnais : le lanceur du paquet manque dans ${CLAUDE_PLUGIN_ROOT}/bin — ce refus du mode auto ne sera pas rappelé en fin de tour. Remettre le paquet en etat : claude plugin update harnais@atelier\" >&2; exit 1",
-            "timeout": 10
           }
         ]
       }

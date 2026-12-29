@@ -35,8 +35,8 @@ jour dans chaque projet).
   [--code <dépôt du code>]` dans le dossier de la future mémoire — un dossier
   par agent, chacun sa copie du code. Ajouter ou retirer un agent :
   `harnais equipe --agents NOM` / `--retire NOM`.
-- **Un projet d'avant** (`.fact/`, `.mind/`, `memoire/`) : `harnais
-  mise-a-niveau` le passe en `brain/`, agents du projet arrêtés.
+- **Un projet incomplet** : `harnais mise-a-niveau` pose ce qui manque dans `brain/`,
+  sans rien écraser ; sur un projet resté sur l'ancienne organisation, il dit quoi faire.
 - Puis le travail de jugement que la commande ne fait pas : écrire le cap,
   remplir le rôle de chaque agent et le CLAUDE.md du projet.
 

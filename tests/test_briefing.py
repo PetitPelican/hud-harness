@@ -1,9 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Les essais de `briefing` — un test par `#[test]` du Rust (`harnais/src/briefing.rs`).
-
-Sept essais de la 0.12.8, plus celui de `workflow.md` (branche `faits-workflow`,
-reporté ici à la demande du brief).
-"""
+"""Les essais du briefing."""
 import datetime
 import os
 import shutil
@@ -334,25 +330,9 @@ class AperçuHUD(unittest.TestCase):
         self.assertIn("jamais un chemin en texte", b)
 
 
-class SousAgents(unittest.TestCase):
-    """Le briefing dit le modèle des sous-agents selon le forfait (04/12/2026)."""
-
-    def test_le_modele_du_forfait_est_annonce(self):
-        from unittest import mock
-        d = tempfile.mkdtemp(prefix="brief-forfait-")
-        self.addCleanup(shutil.rmtree, d, True)
-        _ecrire(os.path.join(d, "brain/mind/todo.md"), "# À faire\n")
-        for f, m in (("max", '"opus" (forfait Max)'), ("pro", '"sonnet" (forfait Pro)')):
-            with mock.patch.dict(os.environ, {"HARNAIS_FORFAIT": f}):
-                self.assertIn("Sous-agents : model " + m, briefing.compose(d, d, "s"))
-        with mock.patch.dict(os.environ, {"HARNAIS_FORFAIT": "", "HOME": d, "USERPROFILE": d}):
-            self.assertNotIn("Sous-agents : model", briefing.compose(d, d, "s"),
-                             "TÉMOIN : forfait inconnu, rien n'est dit")
-
-
 class Calendrier(unittest.TestCase):
-    """Les dates de `maj:` et des lignes d'établissement. Les attendus sont ceux du Rust 0.12.8,
-    relevés sur la ligne « état » du briefing (EN-TÊTE ILLISIBLE ou PÉRIMÉ (n j))."""
+    """Les dates de `maj:` et des lignes d'établissement. Les attendus se lisent
+    sur la ligne « état » du briefing (EN-TÊTE ILLISIBLE ou PÉRIMÉ (n j))."""
 
     def test_le_29_fevrier_n_existe_que_les_annees_bissextiles(self):
         """Divisible par 4 : bissextile (2024, 1996) ; sauf siècle (1900, 2100) ; sauf multiple
@@ -420,7 +400,7 @@ class Equipe(unittest.TestCase):
         return r, p, briefing.compose(r, p, "s")
 
     def test_le_briefing_d_un_agent_d_equipe(self):
-        os.makedirs(os.path.join(self.x, "docs"))
+        _ecrire(os.path.join(self.x, "docs", "decisions.md"), "# Décisions\n")
         for depart in (self.po, os.path.join(self.po, "code", "apps")):
             r, p, b = self.compose(depart)
             self.assertEqual((r, p), (self.po, self.x), depart)

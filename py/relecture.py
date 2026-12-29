@@ -1,8 +1,6 @@
 # -*- coding: utf-8 -*-
 """LE RELECTEUR — un juge qui n'a pas écrit ce qu'il relit.
 
-Port de `harnais/src/relecture.rs` (Rust, 0.12.8).
-
 Aucun des quatre systèmes étudiés le 09/09/2026 n'a de juge du fond qui se
 déclenche tout seul. ECC énonce le principe mieux que nous — « le relecteur
 n'a jamais écrit le code qu'il relit, c'est ce qui élimine le biais
@@ -37,7 +35,7 @@ VERROU_PERIME_S = 900
 
 # Le modèle du juge. Le socle de la machine impose sonnet par défaut pour tout
 # ce qui n'est pas l'agent lui-même ; un autre modèle demande une consigne.
-MODELE = "claude-sonnet-5"
+MODELE = "sonnet"
 
 # `harnais relis` (lot 6) : un diff plus long se relit en morceaux (`-- CHEMIN`),
 # et un juge qui ne répond pas rend la main avant le délai d'un contrôle d'étape
@@ -45,8 +43,8 @@ MODELE = "claude-sonnet-5"
 DIFF_MAX = 120000
 DELAI_JUGE_S = 480
 
-# `str::trim` du Rust : les caractères White_Space d'Unicode. `str.strip()`
-# retirerait aussi \x1c à \x1f, que le Rust laisse.
+# Les blancs qu'on ôte : les caractères White_Space d'Unicode. `str.strip()`
+# retirerait aussi \x1c à \x1f.
 _BLANCS = "\t\n\x0b\x0c\r \x85\xa0        " \
           "        　"
 
@@ -56,7 +54,7 @@ def _trim(s):
 
 
 def _lignes(t):
-    """`str::lines` du Rust : coupe sur `\\n`, retire un `\\r` qui précède le
+    """Les lignes d'un texte : coupe sur `\\n`, retire un `\\r` qui précède le
     `\\n`, et ne compte pas de ligne vide après le dernier `\\n`."""
     parts = t.split("\n")
     fin = parts.pop()
@@ -114,7 +112,7 @@ def _majuscule_ascii(s):
 
 
 def _apres_octets(s, n):
-    # `s[n.min(s.len())..]` du Rust : l'index est en OCTETS UTF-8.
+    # L'index est en OCTETS UTF-8.
     return _trim(s.encode("utf-8")[n:].decode("utf-8", "replace"))
 
 
@@ -161,7 +159,7 @@ def invite(criteres, demande):
 
 
 def _erreur_io(e):
-    # Le texte de `io::Error` du Rust : « No such file or directory (os error 2) ».
+    # Le texte d'une erreur d'E/S : « No such file or directory (os error 2) ».
     return "%s (os error %s)" % (e.strerror or "erreur", e.errno)
 
 
@@ -181,10 +179,8 @@ def executable():
 
 
 def modele():
-    """Le modèle du forfait du poste (décision du 04/12/2026 : les sous-agents
-    prennent celui du forfait), `MODELE` quand le forfait est inconnu."""
-    import sous_agent
-    return sous_agent.MODELE_DU_FORFAIT.get(sous_agent.forfait(), MODELE)
+    """Le modèle du juge : `HARNAIS_JUGE_MODELE`, `MODELE` sinon."""
+    return os.environ.get("HARNAIS_JUGE_MODELE", "").strip() or MODELE
 
 
 def _lance(argv, texte, cwd, env, delai):
@@ -294,8 +290,7 @@ def criteres(nom="criteres-relecture.md"):
     chemin sans passer par le plugin. Sans cette seconde adresse, le relecteur
     se serait tu pour toujours chez lui, en annonçant « critères introuvables ».
 
-    « À côté du programme » : le lanceur (`bin/`) et la racine du dépôt, comme
-    le binaire Rust cherchait à côté de lui et dans son parent.
+    « À côté du programme » : le lanceur (`bin/`) et la racine du dépôt.
 
     Ce qu'on NE cherche PAS : le dossier d'état de l'agent. Y mettre les
     critères reviendrait à laisser celui qu'on juge écrire les conditions de son

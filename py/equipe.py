@@ -1,22 +1,15 @@
 # -*- coding: utf-8 -*-
 """PASSER UN PROJET EN ÉQUIPE — ou lui ajouter un agent.
 
-Port de `harnais/src/equipe.rs` (Rust, 0.12.8) ; le Rust gagne. (Le Rust avait
-été porté de `agentic-agents.py` le 11/09/2026 : le script n'existait qu'en
-Python, donc échouait en silence sur un Windows sans interpréteur. Il rend à
-l'octet ce qu'il rendait sur les projets fabriqués de `controles/equipe.sh`.)
-
 UNE SEULE COMMANDE, DEUX COMPORTEMENTS, ET C'EST LA FORME DU PROJET QUI
 DÉCIDE. Sur un projet mono elle convertit et crée les premiers agents ; sur
 un projet déjà multi elle en ajoute un.
 
-    en `brain/`      brain/mind/{state,todo}.md -> brain/mind/<premier>/
-                     brain/fact/roles.md, carnet dans brain/workspace/
-    à l'ancienne     .mind/                     -> agents/<premier>/.mind/
-                     .fact/roles.md, carnet dans equipe/
-    dans les deux    .claude/settings.json      -> agents/<premier>/.claude/
-                     ~/.claude/projects/<slug>/ -> slug du dossier d'agent
-                     agents/<autres>/           -> CLAUDE.md de rôle + réglages
+    brain/mind/{state,todo}.md -> brain/mind/<premier>/
+    brain/fact/roles.md, carnet dans brain/workspace/
+    .claude/settings.json      -> agents/<premier>/.claude/
+    ~/.claude/projects/<slug>/ -> slug du dossier d'agent
+    agents/<autres>/           -> CLAUDE.md de rôle + réglages
 
 CE QU'ELLE NE FAIT PAS : découper le `CLAUDE.md` (éditorial), supprimer
 l'ancienne mémoire auto (elle la marque `.migre-<date>`), toucher aux faits,
@@ -29,8 +22,7 @@ neuve et vide, et `--resume` ne retrouve plus rien.
 
 **À blanc par défaut.** `--apply` (ou `--go`) pour écrire.
 
-DIVERGENCE CONNUE avec le Rust : le gabarit des rôles ne voyage plus DANS le
-programme (`include_str!`) ; il se lit à l'appel dans
+Le gabarit des rôles se lit à l'appel dans
 `skills/agentic-agents/templates/roles.md` du paquet, à côté de `py/`.
 """
 import os
@@ -70,7 +62,7 @@ def _gabarit_roles():
 # LES RÔLES TYPES (14/10/2026). Décision : ce qui a été éprouvé doit pouvoir
 # se redéployer sur une autre équipe multi-agents. L'organisation
 # éprouvée — OPS seul en Production, PO au produit, QA au contrôle et
-# coordination et contrôle, NXT aux versions à venir — devient un gabarit :
+# à la coordination, NXT aux versions à venir — devient un gabarit :
 # `--modeles ops,po,qa` aligné sur `--agents`. Rien d'un projet réel n'y est écrit.
 MODELES = ("ops", "po", "qa", "nxt")
 _TYPES = {}      # nom d'agent -> modèle, posé par main()
@@ -112,13 +104,6 @@ def consignes_equipe(projet):
 
 def _p(s=""):
     sys.stdout.write(s + "\n")
-
-
-def _panique(msg):
-    """Là où le Rust panique (code 101), le Python sort en 101 de même."""
-    sys.stdout.flush()
-    sys.stderr.write("thread 'main' panicked: %s\n" % msg)
-    sys.exit(101)
 
 
 def maison():
@@ -204,31 +189,27 @@ def rel(racine, p):
     if r is not None:
         return r
     # `components()` d'un chemin absolu porte aussi la racine `/` : elle se joint
-    # comme un composant (d'où `//a/b`), exactement ce que fait le Rust.
+    # comme un composant (d'où `//a/b`).
     rp, cp = _composants(p)
     return rp + "/".join(cp)
 
 
 class Disposition(object):
-    """OÙ VIVENT LES FAITS ET LES ESPRITS — la seule chose qui change entre les
-    deux organisations. En `brain/`, l'esprit d'un agent vit dans le CERVEAU,
-    rangé par nom : `agents/<nom>/` ne porte plus que le rôle et les réglages."""
+    """OÙ VIVENT LES FAITS ET LES ESPRITS : dans le CERVEAU, l'esprit d'un agent
+    rangé par nom. `agents/<nom>/` ne porte que le rôle et les réglages."""
 
-    def __init__(self, racine, cerveau, faits):
+    def __init__(self, racine):
         self.racine = racine
-        self.cerveau = cerveau
-        self.faits = faits
+        self.faits = os.path.join(racine, "brain/fact")
 
     def esprit(self, nom):
-        if self.cerveau:
-            return os.path.join(self.racine, "brain/mind", nom)
-        return os.path.join(self.racine, "agents", nom, ".mind")
+        return os.path.join(self.racine, "brain/mind", nom)
 
     def esprit_mono(self):
-        return os.path.join(self.racine, "brain/mind" if self.cerveau else ".mind")
+        return os.path.join(self.racine, "brain/mind")
 
     def etiquette_faits(self):
-        return "brain/fact" if self.cerveau else ".fact"
+        return "brain/fact"
 
     def rel(self, p):
         return rel(self.racine, p)
@@ -247,22 +228,15 @@ def nom(p):
 
 
 def forme(p):
-    """La forme du projet. MULTI se reconnaît à un esprit PAR AGENT, et l'endroit
-    où le chercher dépend de l'organisation — chercher au seul ancien endroit
-    déclarait « mono » un projet `brain/` déjà converti."""
+    """`(mono | multi | sans-faits, agents, disposition)`. MULTI se reconnaît à un
+    esprit PAR AGENT dans le cerveau."""
     j = os.path.join
-    cerveau = os.path.isdir(j(p, "brain/fact"))
-    disp = Disposition(p, cerveau, j(p, "brain/fact" if cerveau else ".fact"))
-    if cerveau:
-        etats = [nom(d) for d in trie(j(p, "brain/mind"))
-                 if os.path.isdir(d) and os.path.isfile(j(d, "state.md"))]
-    else:
-        etats = [nom(d) for d in trie(j(p, "agents")) if os.path.isdir(j(d, ".mind"))]
+    disp = Disposition(p)
+    etats = [nom(d) for d in trie(j(p, "brain/mind"))
+             if os.path.isdir(d) and os.path.isfile(j(d, "state.md"))]
     if etats:
         return "multi", etats, disp
-    if cerveau or os.path.isdir(j(p, ".fact")):
-        return "mono", [], disp
-    return "ancienne", [], disp
+    return ("mono" if os.path.isdir(disp.faits) else "sans-faits"), [], disp
 
 
 def json_indent2(v):
@@ -361,7 +335,7 @@ def porte_les_non_herites(projet, cible, appliquer, rap):
 
 
 def copie_arbre(src, dst):
-    """Lève OSError au premier échec, comme le `?` du Rust."""
+    """Lève OSError au premier échec."""
     import shutil
     os.makedirs(dst, exist_ok=True)
     with os.scandir(src) as it:
@@ -827,9 +801,13 @@ def main(args):
 
     j = os.path.join
     f, existants, disp = forme(p)
-    if f == "ancienne":
-        _p("Ce projet n'a de faits ni dans `brain/fact/` ni dans `.fact/`. "
-           "Lancer d'abord la migration de mémoire, puis revenir.")
+    if f == "sans-faits":
+        r = memoire.resous(p)
+        if r.forme in (memoire.Forme.Ancienne, memoire.Forme.Ambigue):
+            _p("\n".join(memoire.message_ancienne(r, p)))
+        else:
+            _p("Ce projet n'a pas de faits dans `brain/fact/`. Lancer d'abord `harnais adopte`, "
+               "puis revenir.")
         return 1
     # Deux agents dont les noms se slugifient pareil partageraient une seule
     # mémoire auto, en silence. Irrattrapable une fois installé.
@@ -862,31 +840,23 @@ def main(args):
 
     if f == "mono":
         if not noms:
-            _panique("index out of bounds: the len is 0 but the index is 0")
+            sys.stderr.write("--agents ne nomme personne : `--agents A,B`.\n")
+            return 2
         premier = noms[0]
         cible = j(p, "agents", premier)
         src, dst = disp.esprit_mono(), disp.esprit(premier)
-        # Cerveau : `brain/mind/` NE bouge PAS, ce sont ses FICHIERS qui
-        # descendent d'un cran. Ancienne forme : le dossier descend en entier.
+        # `brain/mind/` NE bouge PAS, ce sont ses FICHIERS qui descendent d'un cran.
         rap.append(("→", "%s -> %s (l'agent qui était là garde sa mémoire)" % (disp.rel(src), disp.rel(dst))))
         if appliquer:
-            if disp.cerveau:
-                _mkdirs(dst)
-                for fic in trie(src):
-                    if os.path.isfile(fic):
-                        cible_f = j(dst, nom(fic))
-                        if not git(p, ["mv", disp.rel(fic), disp.rel(cible_f)]):
-                            try:
-                                os.rename(fic, cible_f)
-                            except OSError:
-                                pass
-            else:
-                _mkdirs(os.path.dirname(dst))
-                if not git(p, ["mv", disp.rel(src), disp.rel(dst)]):
-                    try:
-                        os.rename(src, dst)
-                    except OSError:
-                        pass
+            _mkdirs(dst)
+            for fic in trie(src):
+                if os.path.isfile(fic):
+                    cible_f = j(dst, nom(fic))
+                    if not git(p, ["mv", disp.rel(fic), disp.rel(cible_f)]):
+                        try:
+                            os.rename(fic, cible_f)
+                        except OSError:
+                            pass
         reglages_agent([j(p, ".claude/settings.json")], j(cible, ".claude/settings.json"),
                        p, noms[1:], appliquer, rap)
         if os.path.isfile(j(p, ".claude/settings.json")):
@@ -948,9 +918,6 @@ def main(args):
     if os.path.isdir(disp.faits) and not os.path.exists(fichier_roles):
         rap.append(("+", "%s/roles.md — qui tient quoi, à remplir" % disp.etiquette_faits()))
         if appliquer:
-            # La maison des faits est NOMMÉE, jamais écrite en dur : le gabarit
-            # sert les deux organisations. Écrit `.fact/` jusqu'au 11/09/2026,
-            # y compris dans un projet en `brain/` — le Python le posait ainsi.
             texte = _gabarit_roles().replace("[PROJECT_NAME]", nom(p)).replace("[FAITS]", disp.etiquette_faits())
             for i, n in enumerate(tous):
                 texte = texte.replace("`<agent-%d>`" % (i + 1), "`%s`" % n)

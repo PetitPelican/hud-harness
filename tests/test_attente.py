@@ -1,9 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Les 23 essais de `harnais/src/attente.rs`, un par `#[test]`, mêmes cas, mêmes
-assertions, mêmes commentaires de contre-exemple.
-
-    python3 -m unittest discover -s tests -p "test_attente.py"
-"""
+"""Les essais de la fin de tour (`harnais attente`), chacun avec son contre-exemple."""
 import json
 import os
 import shutil
@@ -19,9 +15,9 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "py"))
 
 import attente  # noqa: E402
 from attente import (blocs_bruts, chantiers, consigne, cibles_a_rappeler,  # noqa: E402
-                     dernier_message, renvoi_de_garde, enveloppe_note, fini_re, fnmatch, insere_cible,
+                     dernier_message, renvoi_de_garde, enveloppe_note, fnmatch, insere_cible,
                      libelle_carnet, ligne_cible, lisible, ou_ecrire,
-                     posee, repere_cible, reponse_re, sha16, sort_de_la_machine,
+                     posee, repere_cible, sha16, sort_de_la_machine,
                      specs_constat, texte_cible, titre_et_corps, tour_carnet,
                      zone_touchee, lis, TITRE_CIBLES)
 
@@ -149,49 +145,6 @@ class EssaisPoser(unittest.TestCase):
         with open(f, "w", encoding="utf-8") as h:
             h.write("\n".join(lignes))
         self.assertFalse(posee(dernier_message({"transcript_path": f}), titre))
-
-    def test_une_decision_annoncee_sans_etre_posee_est_reperee(self):
-        """28/10/2026, deux fois le même jour : la décision est annoncée, pas posée."""
-        for annonce in ("Tes réponses sur le retrait de l'ancienne couche et sur le rangement du poste sont attendues.",
-                        "Le plan de chantier attend toujours ta validation pour que le PO lance la phase 1.",
-                        "Je reste en attente de ta décision sur la plateforme.",
-                        "Ta réponse est attendue.",
-                        # Troisième forme, le même jour, dans un tour lancé par un pair.
-                        "Pour le tour que le commanditaire ouvrira, voici les points à lui poser, fermés :\n"
-                        "1. Accord pour exporter le modèle publié.\n2. Compte en lecture seule."):
-            self.assertTrue(attente.annonces_sans_question(annonce), annonce)
-        # TÉMOINS : la même annonce, mais la question est posée — aux boutons, ou
-        # en clair avec ses voies ; et une phrase qui n'attend rien de lui.
-        aux_boutons = attente.BOUTONS + " Je valide le plan ? Oui Non\nLe plan attend ta validation."
-        self.assertEqual(attente.annonces_sans_question(aux_boutons), [])
-        en_clair = "Le plan attend ta validation :\n**Je lance la phase 1 ?**\n1. oui\n2. non"
-        self.assertEqual(attente.annonces_sans_question(en_clair), [])
-        for rien in ("J'attends le résultat du test.", "Ta réponse d'hier a suffi : c'est fait.",
-                     "L'OPS attend la base de test."):
-            self.assertEqual(attente.annonces_sans_question(rien), [], rien)
-
-    def test_le_motif_est_dans_la_liste_fermee(self):
-        mr = attente.motif_re()
-        for bon in ("      motif → argent : un encaissement réel", "  - motif → irreversible",
-                    "motif → hors du poste", "motif → Périmètre"):
-            self.assertTrue(mr.search(bon), bon)
-        # TÉMOINS : un motif libre, un mot qui ne fait que commencer comme un motif.
-        for mauvais in ("motif → parce que c'est mieux", "motif → capital", "le motif → argent"):
-            self.assertFalse(mr.search(mauvais), mauvais)
-        # La ligne de motif ne compte pas comme une voie : sinon une seule voie passerait.
-        corps = "      1 → je publie.\n      motif → argent\n      fini quand → c'est servi."
-        sans = mr.sub("", fini_re().sub("", corps))
-        self.assertEqual(len(reponse_re().findall(sans)), 1)
-
-    def test_une_question_a_tirets_est_bien_formee(self):
-        """La question de PO, recopiée de son todo : bien formée, avec des tirets."""
-        corps = "  - 1 → rien ne part : tu installes la version 10.\n  - 2 → tu m'écris ce qui manque.\n  - fini quand → ta version montre les cartes d'avant."
-        self.assertTrue(fini_re().search(corps))
-        sans_fini = fini_re().sub("", corps)
-        self.assertGreaterEqual(len(reponse_re().findall(sans_fini)), 2)
-        # TÉMOIN : sans ligne de fin, ni avec ni sans tiret, rien n'est reconnu.
-        self.assertFalse(fini_re().search("  - 1 → a\n  - 2 → b\n  - quand c'est fini, dis-le"))
-        self.assertFalse(fini_re().search("  - enfin, fini quand tu veux"))
 
 
 def _g(d, *a):
@@ -391,10 +344,7 @@ class Essais(unittest.TestCase):
         self.assertEqual(t, "Ceci est une phrase assez longue")
 
     def test_la_mecanique_ne_part_jamais_vers_le_telephone(self):
-        # ATTENTION : en Rust, une continuation `\` mange l'indentation de la
-        # ligne suivante — et l'indentation EST ce qui fait une ligne de
-        # continuation du dialecte. Le premier essai de ce contrôle testait donc
-        # un bloc d'une seule ligne, et passait pour la mauvaise raison. Ici les
+        # L'indentation EST ce qui fait une ligne de continuation du dialecte : les
         # chaînes sont écrites ligne à ligne, indentation comprise.
         t = ("- [ ] !haut @user ?constat **Une question ?**\n      oui → ceci\n"
              "      ↻ service :: curl -s https://x :: ^200$\n      non → cela\n")
@@ -441,53 +391,33 @@ class Essais(unittest.TestCase):
         self.assertEqual(specs[0].cmd, "curl -s https://exemple/etat")
         shutil.rmtree(os.path.dirname(d), ignore_errors=True)
 
-    def test_le_garde_nomme_le_fichier_qui_existe_dans_les_trois_formes(self):
-        """LE GARDE NOMME LE FICHIER QUI EXISTE, dans les trois formes de mémoire.
-
-        Défaut mesuré le 10/09/2026, et observé en session réelle : sur un projet
-        en `brain/`, ce garde disait `.mind/todo.md`. L'agent a suivi, s'est
-        heurté à un refus d'écriture, et a rendu la main sans rien noter — ce qui
-        devait remonter au commanditaire perdu en silence.
-
-        Le témoin porte les DEUX sens : le chemin juste est rendu pour chaque
-        forme, ET aucune forme ne rend le chemin d'une autre. Sans le second, une
-        fonction qui répondrait `.mind/todo.md` à tout passerait le premier cas."""
+    def test_le_garde_nomme_le_fichier_qui_existe(self):
+        """Un garde qui nommait un chemin d'une autre forme a fait perdre une demande
+        en silence (10/09/2026) : le chemin rendu est celui du résolveur."""
         r = "/d/projet"
-        cas = [
-            ("brain", r + "/brain/mind/todo.md", "brain/mind/todo.md"),
-            ("en-place", r + "/.mind/todo.md", ".mind/todo.md"),
-            ("déportée", r + "/memoire/.mind/todo.md", "memoire/.mind/todo.md"),
-        ]
-        for forme, todo, attendu in cas:
-            rendu = ou_ecrire(r, todo)
-            self.assertEqual(rendu, attendu, "forme %s : chemin mal nommé" % forme)
-            # Le témoin négatif : ce que cette forme ne doit JAMAIS dire.
-            for autre, _, chemin_autre in cas:
-                if autre != forme:
-                    self.assertNotEqual(rendu, chemin_autre,
-                                        "forme %s : nomme le chemin de la forme %s" % (forme, autre))
+        for relatif in ("brain/mind/todo.md", "brain/mind/ios/todo.md"):
+            self.assertEqual(ou_ecrire(r, r + "/" + relatif), relatif)
 
         # Mémoire hors du dépôt : aucun chemin relatif ne serait ouvrable, on
         # rend donc l'absolu plutôt qu'un chemin joli et faux.
-        dehors = "/ailleurs/memoire/.mind/todo.md"
-        self.assertEqual(ou_ecrire(r, dehors), "/ailleurs/memoire/.mind/todo.md")
+        dehors = "/ailleurs/agents/PO/todo.md"
+        self.assertEqual(ou_ecrire(r, dehors), "/ailleurs/agents/PO/todo.md")
 
 
 class EssaisCasLimites(unittest.TestCase):
-    """Cas limites que la mutation d'un octet a laissés vivants. Les attendus du hook sont ceux
-    du Rust 0.12.8, relevés en rejouant la même suite de tours sur les deux programmes."""
+    """Cas limites que la mutation d'un octet a laissés vivants."""
 
     RACINE = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 
     def test_un_motif_garde_le_caractere_qui_suit_un_antislash(self):
         """`\\.` est recopié avec SON caractère, une seule fois : « ^a\\.b$ » ne devient pas « ^a\\.bb »."""
-        self.assertEqual(attente._motif_rust(r"^a\.b$"), r"^a\.b\Z")
-        self.assertEqual(attente._motif_rust(r"^a\\$"), r"^a\\\Z")
-        self.assertEqual(attente._motif_rust(r"^\d\w$"), r"^\d\w\Z")
-        self.assertEqual(attente._motif_rust(r"a\$"), r"a\$", "un `$` échappé reste un caractère")
+        self.assertEqual(attente._fin_de_texte(r"^a\.b$"), r"^a\.b\Z")
+        self.assertEqual(attente._fin_de_texte(r"^a\\$"), r"^a\\\Z")
+        self.assertEqual(attente._fin_de_texte(r"^\d\w$"), r"^\d\w\Z")
+        self.assertEqual(attente._fin_de_texte(r"a\$"), r"a\$", "un `$` échappé reste un caractère")
 
-    def test_un_constat_a_motif_echappe_tient_ou_tombe_comme_le_rust(self):
-        """Rust 0.12.8 : `echo a.b` tient `^a\\.b$` ; `echo a.bb` et `echo a.b.` tombent."""
+    def test_un_constat_a_motif_echappe_tient_ou_tombe(self):
+        """`echo a.b` tient `^a\\.b$` ; `echo a.bb` et `echo a.b.` tombent."""
         motif = r"^a\.b$"
         self.assertEqual(attente.rejouer(attente.Spec("machine", "echo a.b", motif, False), 20)[0], attente.TIENT)
         self.assertEqual(attente.rejouer(attente.Spec("machine", "echo a.bb", motif, False), 20)[0], attente.TOMBE)
@@ -564,7 +494,7 @@ class EssaisCasLimites(unittest.TestCase):
 
     def test_la_cible_qui_ne_bouge_pas_est_denoncee_a_la_troisieme_mesure(self):
         """B11 : le compte des mesures sans progrès se relit dans le fichier d'état. Trois tours de
-        travail avec une cible TOMBÉE : 1, 2, puis 3 et le renvoi (Rust 0.12.8 : rc 0, 0, 2 ;
+        travail avec une cible TOMBÉE : 1, 2, puis 3 et le renvoi (rc 0, 0, 2 ;
         état `TOMBÉ · 12/10 · 3`)."""
         p, donnees, maison = self.monte_une_cible_tombee()
         codes = []
@@ -581,7 +511,7 @@ class EssaisCasLimites(unittest.TestCase):
 
     def test_le_compte_se_lit_dans_le_troisieme_champ_meme_si_le_quatrieme_est_vide(self):
         """Un état « TOMBÉ · jour · 5 · (vide) · phrase » : le compte est celui du TROISIÈME champ
-        (Rust 0.12.8 : on repart de 5, la mesure suivante est la sixième, rc 2). Lu dans le quatrième,
+        (on repart de 5, la mesure suivante est la sixième, rc 2). Lu dans le quatrième,
         le compte retomberait à 1 et la dénonciation ne viendrait jamais."""
         p, donnees, maison = self.monte_une_cible_tombee()
         rc, _ = self.un_tour(p, donnees, maison)
@@ -598,7 +528,7 @@ class EssaisCasLimites(unittest.TestCase):
 
     def test_un_compte_illisible_repart_de_un(self):
         """Témoins : un troisième champ qui n'est pas un nombre, ou un état sans phrase, ne
-        prolongent rien (Rust 0.12.8 : compte 2 puis 1)."""
+        prolongent rien (compte 2 puis 1)."""
         p, donnees, maison = self.monte_une_cible_tombee()
         self.un_tour(p, donnees, maison)
         f = self.fichier_cible(donnees)
@@ -614,8 +544,7 @@ class EssaisCasLimites(unittest.TestCase):
 
 class EssaisB17(unittest.TestCase):
     """B17 (12/10/2026) : le commanditaire n'a pas de terminal. Un message final qui lui demande de
-    taper une commande (« ! … ») est refusé UNE fois ; un refus du mode auto est rappelé
-    UNE fois en fin de tour, avec la consigne « passer du mode auto au mode edit »."""
+    taper une commande (« ! … ») est refusé UNE fois."""
 
     RACINE = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 
@@ -674,44 +603,10 @@ class EssaisB17(unittest.TestCase):
         rc, err = self.fin_de_tour("Tape ceci :\n! python3 y.py", session="b17t")
         self.assertEqual(rc, 2, err)
 
-    def test_un_refus_note_n_est_pas_rappele_au_tour_deja_renvoye(self):
-        self.appelle("refus-auto", {"session_id": "b17d", "tool_name": "Bash", "reason": "x"})
-        rc, _ = self.fin_de_tour("Autre chose.", session="b17d", actif=True)
-        self.assertEqual(rc, 0, "pas de boucle")
-
     def test_la_garde_ne_redemande_pas_deux_fois(self):
         """Sans boucle : le tour déjà renvoyé (`stop_hook_active`) passe."""
         rc, _ = self.fin_de_tour("! python3 x.py", actif=True)
         self.assertEqual(rc, 0)
-
-    def test_un_refus_du_mode_auto_est_rappele_une_fois(self):
-        rc, _ = self.appelle("refus-auto", {"session_id": "b17r", "tool_name": "Edit",
-                                           "reason": "[Self-Modification]"})
-        self.assertEqual(rc, 0, "le hook de refus ne bloque jamais")
-        rc, err = self.fin_de_tour("J'ai essayé, c'est refusé.", session="b17r")
-        self.assertEqual(rc, 2, err)
-        self.assertIn("mode edit", err)
-        self.assertIn("Self-Modification", err)
-        rc, err = self.fin_de_tour("J'ai essayé, c'est refusé.", session="b17r")
-        self.assertEqual((rc, err), (0, ""), "le rappel est consommé : une seule fois")
-
-    def test_un_message_qui_demande_deja_le_mode_edit_passe(self):
-        self.appelle("refus-auto", {"session_id": "b17m", "tool_name": "Bash", "reason": "x"})
-        rc, err = self.fin_de_tour("Peux-tu passer l'app du mode auto au mode edit ? Je réessaie ensuite.",
-                                   session="b17m")
-        self.assertEqual((rc, err), (0, ""))
-        rc, _ = self.fin_de_tour("Autre tour.", session="b17m")
-        self.assertEqual(rc, 0, "le refus a été consommé même quand le message était bon")
-
-    def test_sans_refus_aucun_rappel(self):
-        rc, err = self.fin_de_tour("Rien à signaler.", session="b17n")
-        self.assertEqual((rc, err), (0, ""))
-
-    def test_un_refus_est_propre_a_sa_session(self):
-        self.appelle("refus-auto", {"session_id": "autre", "tool_name": "Bash", "reason": "x"})
-        rc, _ = self.fin_de_tour("Rien.", session="b17p")
-        self.assertEqual(rc, 0)
-
 
 
 class Equipe(unittest.TestCase):
@@ -757,40 +652,22 @@ class Equipe(unittest.TestCase):
         self.assertEqual(fin_de_tour()[0], 0)
 
 
-class EssaisMotif(unittest.TestCase):
-    """28/10/2026 : le commanditaire répondait « 1 » à presque tout. Une question
-    qui ne nomme pas son motif, dans une liste fermée, lui est refusée."""
+class EssaisBoutons(unittest.TestCase):
+    """Une question se pose aux boutons, jamais en clair."""
 
     # Le décor de B17, sans rejouer ses essais.
     RACINE = EssaisB17.RACINE
     setUp, appelle, fin_de_tour = EssaisB17.setUp, EssaisB17.appelle, EssaisB17.fin_de_tour
 
-    QUESTION = ("- [ ] !haut @user **Je range les restes de l'ancien outil aux archives ? 1 oui / 2 non**\n"
-                "      1 → je déplace, rien n'est supprimé.\n"
-                "      2 → rien ne bouge.\n")
-    FIN = "      fini quand → le dossier de l'ancien outil est vide.\n"
-
-    def tour_avec(self, corps_question, message):
-        # Première rencontre : l'arriéré est amnistié, rien ne mord.
-        rc, err = self.fin_de_tour("Rien.", session="m0")
-        self.assertEqual(rc, 0, err)
+    def test_une_decision_annoncee_ou_une_ligne_mal_ecrite_ne_renvoient_plus(self):
+        """29/12/2026, décision de l'humain : ces deux gardes de forme sont retirées."""
+        self.assertEqual(self.fin_de_tour("Le plan attend toujours ta validation.", session="m0"), (0, ""))
         todo = os.path.join(self.p, "brain/mind/todo.md")
-        _ecris(self.p, "brain/mind/todo.md", "# todo\n\n- [>] !moyen  en cours\n" + corps_question)
-        # La garde ne relit le todo que si sa date a bougé, à la seconde près.
+        _ecris(self.p, "brain/mind/todo.md", "# todo\n\n- [>] !moyen  en cours\n"
+               "- [ ] !haut @user Les restes de l'ancien outil sont toujours là.\n")
         t = os.path.getmtime(todo) + 5
         os.utime(todo, (t, t))
-        return self.fin_de_tour(message, session="m1")
-
-    def test_sans_motif_la_question_est_refusee(self):
-        rc, err = self.tour_avec(self.QUESTION + self.FIN, "Je range les restes de l'ancien outil aux archives ? 1 oui / 2 non")
-        self.assertEqual(rc, 2, err)
-        self.assertIn("ne disent pas pourquoi", err)
-        self.assertIn("Décide toi-même", err)
-
-    def test_avec_motif_elle_passe(self):
-        """TÉMOIN : la même question, motif compris, posée dans le message."""
-        rc, err = self.tour_avec(self.QUESTION + "      motif → périmètre\n" + self.FIN,
-                                 "Je range les restes de l'ancien outil aux archives ? 1 oui / 2 non")
+        rc, err = self.fin_de_tour("Les restes de l'ancien outil sont toujours là.", session="m1")
         self.assertEqual((rc, err), (0, ""))
 
     def journal_de_session(self, entree, appels=()):
@@ -891,20 +768,6 @@ class EssaisMotif(unittest.TestCase):
         self.assertEqual(rc, 2, err)
         self.assertIn("AskUserQuestion", err)
 
-    def test_une_annonce_sans_question_est_renvoyee_une_fois(self):
-        rc, err = self.fin_de_tour("Point fait. Le plan de chantier attend toujours ta validation.", session="a1")
-        self.assertEqual(rc, 2, err)
-        self.assertIn("sans la lui poser", err)
-        # Sans boucle : le tour déjà renvoyé passe.
-        rc, _ = self.fin_de_tour("Point fait. Le plan de chantier attend toujours ta validation.",
-                                 session="a1", actif=True)
-        self.assertEqual(rc, 0)
-
-    def test_un_constat_reste_un_defaut_de_forme(self):
-        rc, err = self.tour_avec("- [ ] !haut @user Les restes de l'ancien outil sont toujours là.\n", "Point fait.")
-        self.assertEqual(rc, 2, err)
-        self.assertIn("CONSTATS", err)
-
 
 class EssaisPurge(unittest.TestCase):
     """La purge emporte les témoins de SESSION, jamais ceux d'un agent."""
@@ -925,6 +788,8 @@ class EssaisPurge(unittest.TestCase):
                 "s1.experts.json": True,
                 # Lot 3 : la question des faits proposés, la péremption dite à la lecture.
                 "s1.candidats": True, "s1.perimes": True, "s1.cloture": True,
+                # Gardes retirées en 1.4.0.
+                "PO.forme": True, "s1.refus-auto": True,
                 # Le chantier suivi par agent (lot 3.5) : durable, jamais purgé.
                 "chantier-c-alpha.json": False,
                 # Par agent, cumulatifs : jamais.

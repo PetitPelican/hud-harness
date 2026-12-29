@@ -1,11 +1,13 @@
 # -*- coding: utf-8 -*-
 """LE GARDE DE COMMIT — hook PreToolUse (Bash), sur `git commit`.
 
-Port de `harnais/src/mind_guard.rs` (0.12.8). Il garde deux choses, et pas la
-même façon :
+Il garde deux choses, et pas la même façon :
 
-    .fact/          mémoire PARTAGÉE du projet — ne s'écrit qu'à la demande
-    .mind/state.md  déclaration de l'agent — doit rester LISIBLE et FRAÎCHE
+    brain/fact/           mémoire PARTAGÉE du projet — ne s'écrit qu'à la demande
+    brain/mind/state.md   déclaration de l'agent — doit rester LISIBLE et FRAÎCHE
+
+Un projet SANS mémoire servie n'a rien de tout ça : seul le contenu du commit y
+est jugé (clé, fichier de secrets, conflit).
 
 UN EN-TÊTE CASSÉ EST PIRE QU'UN EN-TÊTE VIEUX. `claude-projets` range le
 projet en « aucune déclaration » et il disparaît du tableau de bord sans que
@@ -15,7 +17,7 @@ se lit comme une absence de problème.
 LES DEUX ÉCHAPPATOIRES SE LISENT EN FIN DE COMMANDE, PAS N'IMPORTE OÙ.
 C'était un test de sous-chaîne brut : une branche `essai-fact-ok` désarmait
 le garde, sans intention et sans trace. Et `mind-ok` ne lève QUE les règles
-sur la déclaration de l'agent — jamais celle sur `.fact/`, qui protège la
+sur la déclaration de l'agent — jamais celle sur les faits, qui protège la
 mémoire des autres agents. Une clé, une serrure.
 
 **fail-open** : toute erreur, ambiguïté ou dépôt non git laisse passer.
@@ -27,7 +29,7 @@ dans des fonctions qui importent à la demande.
 """
 
 # --- à ajuster selon le projet ---------------------------------------------
-PREFIXES_IGNORES = [".claude/", ".mind/", ".fact/", "docs/", ".memory/", ".logs/"]
+PREFIXES_IGNORES = [".claude/", "brain/", "docs/", ".logs/"]
 # L'ESPACE DES LIVRABLES (décision du 12/10/2026 : un espace dédié aux livrables,
 # appelé Assets) : ce qu'un agent PRODUIT — plans, analyses, requêtes,
 # scripts livrés — vit dans `assets/` (mono-agent) ou `assets/<nom>/` (un dossier
@@ -46,13 +48,8 @@ DOSSIERS_SRC = ["src/", "app/", "lib/", "python/", "sql/",
                 "packages/", "services/", "api/"]
 # ---------------------------------------------------------------------------
 
-# Deux contrats, selon la forme. Avant migration le `cap` est dans
-# `state.md` ; après, il appartient au projet et vit dans `.fact/base.md` —
-# le réclamer ici ferait échouer tout commit d'un projet correctement migré.
 # LES NOMS QUE LE SOCLE PRÉVOIT. La liste vit dans le socle : voir
-# `socle.FAITS_MONO`. Elle était ici, dans `briefing.rs` et dans `migration.rs` —
-# trois copies d'accord entre elles, ce qui est la forme la plus tranquille d'un
-# futur désaccord (audit P5).
+# `socle.FAITS_MONO` (audit P5).
 
 
 def noms_fact():
@@ -63,10 +60,10 @@ def noms_fact():
 # `todo-fait.md` : l'archive écrite par `harnais parcours range --go` (lot 1.9).
 NOMS_MIND = ["state.md", "todo.md", "todo-fait.md"]
 
-CHAMPS_REQUIS = ["maj", "cap", "jalon"]
-CHAMPS_REQUIS_FACT = ["maj", "sante", "jalon"]
+# Le `cap` n'y est pas : il appartient au projet et vit dans `base.md`.
+CHAMPS_REQUIS = ["maj", "sante", "jalon"]
 
-# Les blancs de Rust (`\s` du crate `regex`, `str::trim`) — pas ceux de Python,
+# Les blancs d'Unicode (White_Space) — pas ceux de Python,
 # qui y ajoutent \x1c-\x1f.
 BLANCS = ("\t\n\x0b\x0c\r \x85\xa0       "
           "         　")
@@ -138,7 +135,7 @@ def aujourd_hui():
     return time.strftime("%Y-%m-%d")
 
 
-def verifie_state(texte, champs):
+def verifie_state(texte):
     """Les reproches, ÉTIQUETÉS PAR NATURE. La distinction n'est pas cosmétique :
     un fichier illisible fait disparaître le projet du tableau de bord sans
     bruit, un fichier périmé l'y montre avec une date fausse.
@@ -150,7 +147,7 @@ def verifie_state(texte, champs):
                  "il n'a plus d'en-tête `---` en première ligne — le collecteur le "
                  "range en « aucune déclaration » et le projet disparaît du tableau de bord")]
     maux = []
-    manquants = ["`%s:`" % c for c in champs if not champ(d, c)]
+    manquants = ["`%s:`" % c for c in CHAMPS_REQUIS if not champ(d, c)]
     if manquants:
         maux.append(("structure", "il lui manque %s" % ", ".join(manquants)))
     maj = champ(d, "maj") or ""
@@ -167,20 +164,19 @@ def verifie_state(texte, champs):
     return maux
 
 
-def est_du_code(f, lot, projet):
-    """Deux jeux de préfixes à ignorer, pas un : le harnais de l'AGENT et celui du
-    PROJET. N'ignorer que le second faisait compter `agents/ios/.claude/hooks/`
-    pour du code projet."""
+def est_du_code(f, lot):
+    """`lot` : le dossier de l'agent vu depuis la racine du dépôt, barre finale
+    comprise, ou vide. Ses dossiers de harnais ne sont pas du code non plus."""
     for p in PREFIXES_IGNORES + [ESPACE_LIVRABLES]:
-        if f.startswith(lot + p) or f.startswith(projet + p):
+        if f.startswith(p) or f.startswith(lot + p):
             return False
-    if f.startswith(projet + "site/") and not f.startswith(projet + "site/_content/"):
+    if f.startswith("site/") and not f.startswith("site/_content/"):
         return False   # moteur / rendu généré du site de doc
     for e in EXT_CODE:
         if f.endswith(e):
             return True
     for d in DOSSIERS_SRC:
-        if f.startswith(lot + d) or f.startswith(projet + d):
+        if f.startswith(d) or f.startswith(lot + d):
             return True
     return False
 
@@ -206,50 +202,18 @@ def dossier_du_commit(cmd, courant):
     return memoire.dossier_du_commit(cmd, courant)
 
 
-def contexte_defaut(depart):
-    """`contexte()` tel que la version Python l'appelle : git depuis le dossier
-    COURANT, `depart` seulement pour l'arithmétique de chemins.
-
-    Rend `(lot, projet, faits)`."""
-    return contexte(Git(_cwd(depart)), depart)
-
-
-def contexte(g, depart):
-    """`(lot, projet, faits)` — où l'agent travaille, et sous quelle forme.
-
-    MESURÉ le 04/09/2026 : `git diff --cached --name-only` rend des chemins
-    relatifs à la RACINE DU DÉPÔT, jamais au dossier courant. Un agent de
-    `agents/ios/` voit donc `agents/ios/.mind/state.md`, et la constante
-    `.mind/state.md` ne correspondait plus à rien : le garde laissait passer
-    TOUT, sans le dire.
-    """
+def lot_courant(depart):
+    """Le dossier de l'agent vu depuis la racine de l'arbre où l'on se trouve
+    (`agents/ios/`), ou vide. `git diff --name-only` rend des chemins relatifs à
+    cette racine, jamais au dossier courant (mesuré le 04/09/2026)."""
     import memoire
-    import os
-    rc, out = g.run(["rev-parse", "--show-toplevel"])
-    if rc != 0:
-        return ("", "", None)
-    racine = memoire._canon(out.strip(BLANCS))
-    if racine is None:
-        return ("", "", None)
+    rc, out = Git(_cwd(depart)).run(["rev-parse", "--show-toplevel"])
+    racine = memoire._canon(out.strip(BLANCS)) if rc == 0 else None
     agent = memoire._canon(depart)
-    if agent is None:
-        return ("", "", None)
+    if racine is None or agent is None:
+        return ""
     rel = memoire._strip_prefix(agent, racine)
-    if rel is None:
-        return ("", "", None)
-    lot = _prefixe(rel)
-    # Le projet : le premier ancêtre qui porte un `.fact/`, sans jamais sortir
-    # du dépôt. Absent = forme d'avant migration, tout se lit dans `.mind/`.
-    p = agent
-    while True:
-        if os.path.isdir(os.path.join(p, ".fact")):
-            r = memoire._strip_prefix(p, racine)
-            pre = _prefixe(r) if r is not None else ""
-            return (lot, pre, pre + ".fact/")
-        parent = os.path.dirname(p)
-        if p == racine or not parent or parent == p:
-            return (lot, lot, None)
-        p = parent
+    return "" if rel is None else _prefixe(rel)
 
 
 def indexe(g, chemin):
@@ -360,7 +324,7 @@ def juge_contenu(g, cmd):
 
 
 def lis_disque(p):
-    """Le fichier tel qu'il est SUR LE DISQUE. Déportée, la mémoire n'est pas dans
+    """Le fichier tel qu'il est SUR LE DISQUE. À part, la mémoire n'est pas dans
     l'index du dépôt de code ; le disque est alors la seule vérité."""
     try:
         with open(p, encoding="utf-8", newline="") as h:
@@ -442,17 +406,13 @@ def cerveau_au_dessus(r, depart):
     sans mémoire à lui — sinon `None`.
 
     Le dépôt imbriqué n'a pas de `brain/` : résoudre depuis lui rend
-    `SansMemoire` (ou `EnPlace`) et réclame un `.mind/state.md` qui n'existe pas.
-    On rend donc le cerveau du projet au-dessus. Condition 2 : un dépôt imbriqué
-    qui tient son propre état reste jugé dessus. Condition 5 : `brain/` peut
-    être un dépôt à part, où l'on enregistre la mémoire et non du code.
+    `SansMemoire`, donc rien à exiger. On rend le cerveau du projet au-dessus.
+    Condition 4 : `brain/` peut être un dépôt à part, où l'on enregistre la
+    mémoire et non du code.
     """
     import memoire
-    import os
     from memoire import Forme
-    if r.forme not in (Forme.SansMemoire, Forme.EnPlace) or r.arbre is None:
-        return None
-    if r.mind is not None and os.path.isfile(os.path.join(r.mind, "state.md")):
+    if r.forme not in (Forme.SansMemoire, Forme.Ancienne) or r.arbre is None:
         return None
     q = memoire.resous(depart)
     if q.forme != Forme.Brain or q.arbre is None:
@@ -462,6 +422,12 @@ def cerveau_au_dessus(r, depart):
     if memoire._strip_prefix(r.arbre, q.projet) is not None:
         return None
     return q
+
+
+def socle_chemin(r):
+    """L'ancien dossier, vu depuis l'arbre de travail."""
+    import socle
+    return socle.chemin_affiche(r.arbre, r.projet)
 
 
 def juge(entree, depart):
@@ -495,11 +461,7 @@ def juge(entree, depart):
 
     # `mind-ok` N'EST PAS TESTÉ ICI : chaque échappatoire est testée devant la
     # règle qu'elle lève, et pas avant.
-    # LA FORME EST DEMANDÉE, PLUS DEVINÉE. Elle se lisait ici sur la présence
-    # d'un `.fact/`, et DEUX CONTRATS D'EN-TÊTE en dépendent — déplacer ce
-    # dossier aurait fait retomber six projets sur `CHAMPS_REQUIS`, qui exige
-    # un `cap:` qu'aucun de leurs `state.md` ne porte. Tous leurs commits
-    # auraient été refusés dès le premier jour, celui de la migration compris.
+    # LA FORME EST DEMANDÉE, PLUS DEVINÉE.
     # GIT DEPUIS LE DOSSIER COURANT, POSITION DEPUIS `depart` — les deux
     # repères de ce fichier, déjà nommés plus haut, et déjà confondus une fois.
     r = memoire.resous_depuis(courant, depart)
@@ -508,12 +470,9 @@ def juge(entree, depart):
     if imbrique:
         r = q
     # `prefixe_lot`, PAS `lot` : ce qui suit compose des chemins.
-    lot, projet = r.prefixe_lot, r.prefixe_projet
-    # En forme DÉPORTÉE, `.fact/` n'est pas dans CE dépôt : aucun chemin rendu
-    # par `git diff --cached` ne peut le viser. La serrure y est donc inerte
-    # par construction, et le relais vit dans le hook de fin de tour, qui juge
-    # le dépôt de mémoire. Le mot impossible le dit au lieu de le taire.
+    lot = r.prefixe_lot
     forme = r.forme
+    servie = forme in (Forme.Brain, Forme.Equipe)
     # ÉQUIPE, ET GIT TOURNE DANS LA MÉMOIRE. L'agent se tient dans
     # `agents/<nom>/`, qui est le dépôt de la mémoire : un `git commit` tapé là
     # sans `-C code` n'enregistre pas son code, il enregistre la mémoire —
@@ -532,41 +491,15 @@ def juge(entree, depart):
             "toute seule en fin de tour. S'il faut vraiment l'enregistrer à la main (le "
             "commanditaire l'a demandé), ajoute ` # memoire-ok` à la fin de la commande."
             % r.projet)
-    if forme in (Forme.EnPlace, Forme.Ambigue) or en_memoire:
-        faits = r.prefixe_fact
-    elif imbrique or forme == Forme.Equipe or (forme == Forme.Brain and r.brain_autonome):
-        # v2 · le cerveau. Ce qui décide n'est plus la forme mais son
-        # autonomie : un cerveau qui a son propre dépôt ne montre aucun de ses
-        # chemins ici, exactement comme la mémoire déportée d'avant.
-        faits = "«cerveau à part»"
-    elif forme == Forme.Brain:
-        faits = r.prefixe_fact
-    elif forme == Forme.Deportee:
-        faits = "«déporté»"
-    else:                       # HorsDepot, SansMemoire
-        faits = None
-    # `prefixe_mind`, DEMANDÉ AU RÉSOLVEUR. Cette ligne composait
-    # `lot + ".mind/state.md"` — un nom juste avant la migration et
-    # faux après : sur un arbre `brain/`, aucun fichier indexé ne s'appelle
-    # `.mind/state.md`, donc le contrôle de lisibilité ci-dessous ne trouvait
-    # JAMAIS son fichier et laissait passer un en-tête cassé. Mesuré le
-    # 10/09/2026 sur une copie migrée, en indexant un `state.md` sans en-tête :
-    # `allow`. Le garde n'avait pas faibli, il regardait ailleurs.
+    # « La mémoire vit dans un AUTRE dépôt » : aucun de ses chemins ne peut
+    # apparaître dans ce commit. Le mot impossible le dit au lieu de le taire.
+    a_part = not en_memoire and (imbrique or forme == Forme.Equipe
+                                 or (forme == Forme.Brain and r.brain_autonome))
+    faits = "«cerveau à part»" if a_part else r.prefixe_fact
+    # `prefixe_mind`, DEMANDÉ AU RÉSOLVEUR : composé ici, il laissait passer un
+    # état sans en-tête sur toute forme dont ce fichier n'avait pas entendu parler.
     state = r.prefixe_mind + "state.md"
-    # `resous()` rend TOUJOURS des chemins — c'est tout l'intérêt. Mais quatre
-    # tests d'ici lisaient `Some(chemin)` comme « la mémoire est déportée »,
-    # parce que l'ancienne signature ne rendait un chemin que dans ce cas. Le
-    # sens était porté par la présence, pas par le nom. Ici on demande la
-    # FORME, et les chemins ne servent plus qu'à lire des fichiers.
-    # « La mémoire vit dans un AUTRE dépôt » — le seul sens qui reste. En v1
-    # c'était la forme déportée ; en v2 c'est un cerveau qui a son propre `.git`.
-    deportee = not en_memoire and (imbrique or forme in (Forme.Deportee, Forme.Equipe)
-                                   or (forme == Forme.Brain and r.brain_autonome))
-    if deportee:
-        d_mind, d_fact = r.mind, r.fact
-    else:
-        d_mind, d_fact = None, None
-    champs = CHAMPS_REQUIS_FACT if memoire.a_des_faits(forme) else CHAMPS_REQUIS
+    d_mind, d_fact = (r.mind, r.fact) if a_part else (None, None)
 
     rc, out = g.run(["diff", "--cached", "--name-only"])
     if rc != 0:
@@ -576,6 +509,19 @@ def juge(entree, depart):
     motif = juge_contenu(g, cmd)
     if motif is not None:
         return motif
+    if forme == Forme.Ambigue:
+        # Deux arbres de mémoire : aucun n'est lu, et rien ne dirait lequel ce
+        # commit abîme. Ramasser l'ancien passe donc par l'accord de l'humain.
+        if autorise(cmd, "fact-ok"):
+            return None
+        return (
+            "mind-guard : ce projet porte `brain/` ET `%s/`, l'ancienne organisation. Tant que "
+            "les deux sont là, le harnais ne sert aucune mémoire et ne sait pas laquelle ce commit "
+            "change. Dis au commanditaire ce que chacune contient ; une fois l'ancienne reprise ou "
+            "retirée avec son accord, commite ce geste-là avec ` # fact-ok` à la fin de la commande."
+            % socle_chemin(r))
+    if not servie:
+        return None
     fichiers = [f.strip(BLANCS) for f in _lignes(out)]
     fichiers = [f for f in fichiers if f]
     if not fichiers:
@@ -588,10 +534,10 @@ def juge(entree, depart):
     import socle
     expert = socle.profil_expert()
 
-    # 0. `.fact/` NE S'ÉCRIT QU'À LA DEMANDE DE L'HUMAIN. C'est la seule mémoire
+    # 0. LES FAITS NE S'ÉCRIVENT QU'À LA DEMANDE DE L'HUMAIN. C'est la seule mémoire
     # partagée par tous les agents d'un projet : un agent qui la réécrit depuis
     # son lot efface ce qu'un autre y avait mis, et personne ne le voit.
-    if faits is not None and not expert:
+    if not expert:
         # `fact-neuf` VAUT `fact-ok`, et ce n'est pas une clé partagée : c'est
         # une hiérarchie, déclarée ici plutôt que subie. `autorise()` ancre le
         # mot en FIN de commande — deux mots ne peuvent donc pas cohabiter. Or
@@ -603,7 +549,7 @@ def juge(entree, depart):
             touches = [x for x in fichiers if x.startswith(faits)]
             if touches:
                 return (
-                    "mind-guard : ce commit modifie `.fact/` (%s). Ces fichiers sont partagés par "
+                    "mind-guard : ce commit modifie les faits (%s). Ces fichiers sont partagés par "
                     "TOUS les agents du projet et ne s'écrivent qu'à la demande du commanditaire — un "
                     "agent qui les réécrit depuis son lot efface le travail d'un autre en silence. Si "
                     "le commanditaire l'a demandé, ajoute ` # fact-ok` à la fin de la commande : "
@@ -627,7 +573,7 @@ def juge(entree, depart):
     # sous-dossier et son contenu n'ont pas de plafond. Aucun n'est prévu —
     # `belief/` et `experience/` étaient nommés ici sans que rien ne les crée
     # ni ne les lise (audit du 11/09/2026) ; les noms sont retirés, pas la règle.
-    if faits is not None and not expert:
+    if not expert:
         if not autorise(cmd, "fact-neuf"):
             noms = noms_fact()
             intrus = []
@@ -640,7 +586,7 @@ def juge(entree, depart):
                 return (
                     "mind-guard : ce commit ajoute un fichier de faits que le socle ne prévoit pas (%s). Les faits d'un projet tiennent en quatre noms — `base`, `architecture`, `stack`, `rules` — plus `roles` à plusieurs agents et `workflow` pour tous, et ce plafond existe pour qu'on sache toujours où chercher. Un cinquième nom se demande au commanditaire. S'il l'a accordé, ajoute ` # fact-neuf` à la fin de la commande."
                     % echantillon(intrus, 4))
-    if r.prefixe_mind and not autorise(cmd, "mind-neuf"):
+    if not autorise(cmd, "mind-neuf"):
         intrus = []
         for x in fichiers:
             if x.startswith(r.prefixe_mind):
@@ -659,7 +605,7 @@ def juge(entree, depart):
     # tâche NEUVE (ou réécrite) de plus de 1 000 caractères est refusée, sans
     # échappatoire : la résumer suffit toujours. Celles d'avant ce commit ne sont
     # pas jugées — le rangement du parc les signale.
-    if r.prefixe_mind and d_mind is None:
+    if d_mind is None:
         t = r.prefixe_mind + "todo.md"
         if t in fichiers:
             import parcours
@@ -686,7 +632,7 @@ def juge(entree, depart):
             texte = indexe(g, state)
         # `None` = suppression ou renommage : ce n'est pas notre sujet.
         if texte is not None:
-            maux = verifie_state(texte, champs)
+            maux = verifie_state(texte)
             if maux:
                 if any(k == "structure" for k, _ in maux):
                     tete = "ne serait plus lisible par le tableau de bord"
@@ -704,39 +650,27 @@ def juge(entree, depart):
                         "puis recommite." % (state, tete, liste, state))
 
     # 2. FRAÎCHEUR — du code sort, la déclaration doit suivre.
-    code = [f for f in fichiers if est_du_code(f, lot, projet)]
+    code = [f for f in fichiers if est_du_code(f, lot)]
     if not code:
         return None
 
-    # Le projet doit savoir dire où il va. `.fact/base.md` porte le `cap:` —
-    # il a quitté `state.md` le 04/09/2026, parce qu'un projet n'a qu'une
+    # Le projet doit savoir dire où il va. `base.md` porte le `cap:` : un projet n'a qu'une
     # destination même à plusieurs agents.
-    if faits is not None:
-        if d_fact is not None:
-            contenu = lis_disque(os.path.join(d_fact, "base.md"))
-        else:
-            rc, tete = g.run(["show", "HEAD:%sbase.md" % faits])
-            s = indexe(g, "%sbase.md" % faits)
-            if s is not None and s != "":
-                contenu = s
-            else:
-                contenu = tete if rc == 0 else ""
-        if not champ(entete(contenu), "cap"):
-            if imbrique:
-                nom = socle.chemin_affiche(memoire._canon(depart) or depart,
-                                           os.path.join(d_fact, "base.md"))
-                return (
-                    "mind-guard : `%s` ne porte pas de `cap:` — le tableau de bord n'a alors "
-                    "AUCUNE réponse au niveau du projet, quel que soit le nombre d'agents qui s'y "
-                    "déclarent. Écris-y l'en-tête `---` avec `cap:`, puis recommite (` # fact-ok`, "
-                    "c'est `.fact/`)." % nom)
-            return (
-                "mind-guard : `%sbase.md` ne porte pas de `cap:` — le tableau de bord n'a alors "
-                "AUCUNE réponse au niveau du projet, quel que soit le nombre d'agents qui s'y "
-                "déclarent. Écris-y l'en-tête `---` avec `cap:`, puis recommite (` # fact-ok`, "
-                "c'est `.fact/`)." % faits)
+    if d_fact is not None:
+        contenu = lis_disque(os.path.join(d_fact, "base.md"))
+        base = socle.chemin_affiche(memoire._canon(depart) or depart, os.path.join(d_fact, "base.md"))
+    else:
+        base = "%sbase.md" % faits
+        rc, tete = g.run(["show", "HEAD:" + base])
+        contenu = indexe(g, base) or (tete if rc == 0 else "")
+    if not champ(entete(contenu), "cap"):
+        return (
+            "mind-guard : `%s` ne porte pas de `cap:` — le tableau de bord n'a alors "
+            "AUCUNE réponse au niveau du projet, quel que soit le nombre d'agents qui s'y "
+            "déclarent. Écris-y l'en-tête `---` avec `cap:`, puis recommite (` # fact-ok`, "
+            "ce sont les faits)." % base)
 
-    # DÉPORTÉ, `state.md` n'est JAMAIS dans l'index du dépôt de code : exiger
+    # MÉMOIRE À PART : `state.md` n'est JAMAIS dans l'index du dépôt de code : exiger
     # qu'il y soit bloquerait tous les commits, pour toujours. La règle devient
     # « il doit être plus récent que le code », lue sur le disque.
     if d_mind is not None:
@@ -793,8 +727,8 @@ def juge(entree, depart):
             "sur le disque : un commit qui le laisse en arrière rend le projet muet. Mets-le à "
             "jour (dont le champ `maj:`), indexe-le (`git add %s`), puis recommite. Si la "
             "déclaration n'a vraiment pas à bouger, ajoute ` # mind-ok` à la fin de la "
-            "commande.\n\n`.mind/todo.md` n'est plus exigé ICI — c'est le hook `Stop` qui le "
-            "réclame, à chaque fin de tour." % (echantillon(code, 5), state, state))
+            "commande.\n\nLa todo n'est pas exigée ICI : c'est la fin de tour qui la "
+            "réclame." % (echantillon(code, 5), state, state))
     return None
 
 
@@ -804,7 +738,7 @@ def _refuse(c):
 
 
 def _lignes(texte):
-    """`str::lines()` de Rust : coupe sur `\\n` seulement, retire un `\\r` final
+    """Les lignes d'un texte : coupe sur `\\n` seulement, retire un `\\r` final
     devant un `\\n`."""
     morceaux = texte.split("\n")
     sortie = []

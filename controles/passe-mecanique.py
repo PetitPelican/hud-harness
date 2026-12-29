@@ -130,12 +130,10 @@ p2 = pathlib.Path(__file__).read_text()   # ce fichier appelle aussi le programm
 ctrl = "\n".join(f.read_text() for f in
                  list(ICI.glob("*.py")) + list((R/"skills").rglob("*.py")))
 par_controle = set(re.findall(r'RS, "([a-z-]+)"', ctrl)) | set(re.findall(r'(?:arm64"|LANCEUR)\), "([a-z-]+)"', ctrl + p2)) | set(re.findall(r'"([a-z][a-z-]+)", str\(p\)', ctrl)) | set(re.findall(r'prog\), "([a-z-]+)"', ctrl)) | set(re.findall(r'"relecture", "--sec"', ctrl) and ["relecture"])
-# TROIS SOURCES D'APPELS DE PLUS, le 26/09/2026 — la passe criait « onze
+# DEUX SOURCES D'APPELS DE PLUS, le 26/09/2026 — la passe criait « onze
 # sous-commandes sans appelant », dont huit en avaient un :
 #  · une COMPÉTENCE qui fait taper `harnais x` à un agent l'appelle, autant
 #    qu'un hook (adopte, equipe, menage…) ;
-#  · les outils du POSTE appellent le programme (atelier/src) — `harnais rappels`
-#    jusqu'au 08/10/2026, retiré avec les Rappels ;
 #  · un contrôle en shell écrit `"$B" x`, que l'expression Python ne voyait pas.
 # Et le mode d'emploi, qui fait taper une commande à un HUMAIN, compte aussi :
 # ce qui n'est ni appelé ni documenté nulle part, voilà le code mort.
@@ -149,22 +147,19 @@ def cites(t):
         if m: out.add(m.group(1))
     return out
 par_competence = set().union(*(cites(f.read_text()) for f in (R/"skills").rglob("*.md")))
-par_poste = set(re.findall(r'harnais(?:_json)?\(&\["([a-z-]+)"', "\n".join(
-    f.read_text() for f in (R/"atelier"/"src").rglob("*.rs"))))
 par_controle |= set(re.findall(r'"\$B" ([a-z][a-z-]+)', "\n".join(
     f.read_text() for f in ICI.glob("*.sh"))))
 par_humain = cites((R/"README.md").read_text()) | cites((R/"COMMENT-CA-MARCHE.md").read_text())
-jamais = (sous - declarees - appelees - par_controle - par_competence - par_poste
+jamais = (sous - declarees - appelees - par_controle - par_competence
           - par_humain - {"version", "--version", "-V"})
 dit(len(declarees) >= 5, "le contrôle a bien LU des déclarations",
     "%d sous-commande(s) déclarée(s)" % len(declarees))
 # TÉMOIN : chaque source doit avoir rendu quelque chose, sinon son expression
 # est aveugle et la passe retomberait sur le faux « code mort ».
-vides = [n for n, s in (("compétences", par_competence), ("poste", par_poste),
-                        ("mode d'emploi", par_humain)) if not s]
+vides = [n for n, s in (("compétences", par_competence), ("mode d'emploi", par_humain)) if not s]
 dit(not vides, "chaque source d'appels a rendu au moins un appel",
-    ("aveugle : " + ", ".join(vides)) if vides else "%d par les compétences, %d par le poste, "
-    "%d par le mode d'emploi" % (len(par_competence), len(par_poste), len(par_humain)))
+    ("aveugle : " + ", ".join(vides)) if vides else "%d par les compétences, "
+    "%d par le mode d'emploi" % (len(par_competence), len(par_humain)))
 dit(not jamais, "aucune sous-commande sans appelant ni mode d'emploi", ", ".join(sorted(jamais)))
 
 print("④ une déclaration qui ne trouve pas son programme le DIT-elle ?")
@@ -202,12 +197,11 @@ for f in (R/"hooks"/"hooks.json", pathlib.Path.home()/"Agentic/CTO/.claude/setti
 dit(not muets, "un programme manquant se dit, et le garde refuse", "; ".join(muets))
 
 print("⑤ le code se branche sur un outil — cet outil est-il déclaré ?")
-# TROUVÉ LE 10/09/2026, ET C'EST LE PIÈGE D'HIER REMONTÉ D'UN CRAN. `usage.rs`
+# TROUVÉ LE 10/09/2026, ET C'EST LE PIÈGE D'HIER REMONTÉ D'UN CRAN. `usage`
 # se branche sur `tool_name == "Bash"` depuis la veille ; la déclaration qui
 # fait arriver ces charges vivait dans le fichier de réglages du CTO — que la
 # bascule vers le paquet a supprimé. Le code savait compter les lectures faites
-# par le shell, et plus rien ne l'appelait sur ce chemin. Ni le compilateur ni
-# les contrôles différentiels ne peuvent le voir : eux passent la charge à la
+# par le shell, et plus rien ne l'appelait sur ce chemin. Les contrôles différentiels ne peuvent le voir : ils passent la charge à la
 # main. Seule la DÉCLARATION dit quelles charges arriveront vraiment.
 decl = json.loads((R/"hooks"/"hooks.json").read_text())["hooks"]
 pose = set()
