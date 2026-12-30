@@ -3,9 +3,12 @@ name: paquet
 # Les trois systèmes, et les deux bouts des versions de Python promises : ce que le
 # paquet garantit doit tenir ailleurs que sur le poste où il s'écrit.
 #
-# Lancée à la main (onglet Actions, « Run workflow ») : la preuve ordinaire d'une version
-# se fait avant de publier, sous Windows et sous Linux.
+# À chaque envoi sur main et à chaque proposition ; à la main aussi (onglet Actions).
+# Pas sur les étiquettes : une version part avec main, elle serait essayée deux fois.
 on:
+  push:
+    branches: [main]
+  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -20,6 +23,20 @@ env:
   GIT_COMMITTER_EMAIL: banc@x
 
 jobs:
+  identites:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: commits et étiquettes sans adresse personnelle
+        run: |
+          git fetch -q --tags --force origin
+          { git log --all --format='%ae%n%ce'; git for-each-ref refs/tags --format='%(taggeremail:trim)'; } > adresses
+          n=$(grep . adresses | grep -vcE '(@users\.noreply\.github\.com|^noreply@github\.com)$' || true)
+          echo "$(grep -c . adresses) adresses lues, $n personnelle(s)"
+          test -s adresses && test "$n" = 0
   tester:
     strategy:
       fail-fast: false
@@ -44,7 +61,7 @@ jobs:
           git config --global user.email banc@x
           git config --global init.defaultBranch main
       - name: suite de tests
-        run: python -m unittest discover -s tests -p 'test_*.py'
+        run: python tests/tous.py --files 4
       - name: banc de déploiement (atelier, projet seul, équipe, par le lanceur)
         run: python controles/banc-deploiement.py
       - name: le lanceur trouve Python et répond
