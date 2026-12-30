@@ -2,6 +2,7 @@
 """Les essais de `harnais atelier-monte`."""
 import contextlib
 import io
+import json
 import os
 import shutil
 import sys
@@ -80,6 +81,81 @@ class Essais(unittest.TestCase):
         os.makedirs(os.path.join(d, "Chef"))
         with mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": os.path.join(d, "Chef")}):
             self.assertIsNotNone(consignes.juge(geste))
+
+
+class PourUneApplication(unittest.TestCase):
+    """`--json` et `--sans-poste` : une application monte l'atelier et doit savoir si c'est fait."""
+
+    def setUp(self):
+        self.base = os.path.realpath(tempfile.mkdtemp(prefix="atelier-json-"))
+        self.addCleanup(shutil.rmtree, self.base, True)
+        self.maison = os.path.join(self.base, "maison")
+        os.makedirs(self.maison)
+        self.d = os.path.join(self.base, "agents")
+        p = mock.patch.dict(os.environ, {"HOME": self.maison, "USERPROFILE": self.maison})
+        p.start()
+        self.addCleanup(p.stop)
+
+    def lance(self, *args):
+        sortie = io.StringIO()
+        with contextlib.redirect_stdout(sortie):
+            code = atelier.main(["--racine", self.d, "--json"] + list(args))
+        lignes = sortie.getvalue().splitlines()
+        self.assertEqual(len(lignes), 1, "une seule ligne, lisible par un programme")
+        return code, json.loads(lignes[0])
+
+    def test_tout_est_pose_et_le_dit(self):
+        code, r = self.lance("--go")
+        self.assertEqual((code, r["ok"], r["go"], r["echecs"]), (0, True, True, []))
+        self.assertIn(self.d.replace("\\", "/") + "/CTO/brain/fact/base.md", r["poses"])
+        self.assertTrue(os.path.isfile(os.path.join(self.maison, ".claude", "CLAUDE.md")),
+                        "TÉMOIN : sans l'option, la fiche de la machine est posée")
+
+    def test_sans_poste_rien_hors_de_la_racine(self):
+        code, r = self.lance("--sans-poste", "--go")
+        self.assertEqual((code, r["ok"]), (0, True))
+        self.assertEqual(os.listdir(self.maison), [])
+
+    def test_relance_ne_pose_plus_rien_et_reste_bonne(self):
+        self.lance("--sans-poste", "--go")
+        code, r = self.lance("--sans-poste", "--go")
+        self.assertEqual((code, r["ok"], r["poses"]), (0, True, []))
+
+    def test_a_blanc_rien_ne_s_ecrit(self):
+        code, r = self.lance("--sans-poste")
+        self.assertEqual((code, r["ok"], r["go"], r["poses"]), (0, True, False, []))
+        self.assertFalse(os.path.exists(self.d))
+
+    def test_une_ecriture_refusee_est_un_echec(self):
+        with open(self.d, "w", encoding="utf-8") as h:
+            h.write("un fichier là où il faut un dossier")
+        code, r = self.lance("--sans-poste", "--go")
+        self.assertEqual((code, r["ok"]), (1, False))
+        self.assertTrue(r["echecs"] and r["echecs"][0]["raison"])
+
+    def test_sans_git_la_pose_s_arrete_avant_le_harnais(self):
+        with mock.patch("subprocess.run", side_effect=FileNotFoundError("git")):
+            code, r = self.lance("--sans-poste", "--go")
+        self.assertEqual((code, r["ok"]), (1, False))
+        self.assertIn("git", json.dumps(r["echecs"]).lower())
+        self.assertFalse(os.path.exists(os.path.join(self.d, "CTO", "brain")))
+        code, r = self.lance("--sans-poste", "--go")
+        self.assertEqual((code, r["ok"]), (0, True), "relancer après réparation suffit")
+
+    def test_des_reglages_illisibles_sont_un_echec(self):
+        os.makedirs(os.path.join(self.d, "CTO", ".claude"))
+        f = os.path.join(self.d, "CTO", ".claude", "settings.json")
+        with open(f, "w", encoding="utf-8") as h:
+            h.write("{ pas du json")
+        code, r = self.lance("--sans-poste", "--go")
+        self.assertEqual((code, r["ok"]), (1, False))
+        with open(f, encoding="utf-8") as h:
+            self.assertEqual(h.read(), "{ pas du json", "jamais écrasé")
+
+    def test_option_inconnue_refusee(self):
+        code, r = self.lance("--sans-post", "--go")
+        self.assertEqual((code, r["ok"]), (2, False))
+        self.assertFalse(os.path.exists(self.d))
 
 
 class Passe(unittest.TestCase):

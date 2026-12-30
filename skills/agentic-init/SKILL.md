@@ -75,6 +75,13 @@ est `sh <dossier du paquet>/bin/harnais` (le briefing d'un projet sans mémoire
 en donne le chemin exact). **Rien n'est jamais écrasé** : un fichier présent est
 signalé et laissé.
 
+- `--sans-poste` : rien hors de la racine. Sans elle, la fiche de la machine
+  (`~/.claude/CLAUDE.md`) est posée « À REMPLIR » si elle manque ; toutes les
+  sessions Claude de la personne la lisent.
+- `--json` : une seule ligne, `poses`, `deja`, `echecs` (`quoi`, `raison`).
+- Code de sortie, relu sur le disque : 0 tout y est, 1 il manque quelque chose
+  (corriger, relancer la même commande), 2 demande refusée.
+
 ## Dernière étape — passer la main, et le DIRE
 
 **La session qui monte l'atelier n'est pas celle qui l'exploite.** Quand tout

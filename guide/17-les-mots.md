@@ -3,6 +3,7 @@
 | Mot | Ce que ça veut dire |
 |---|---|
 | **Agent** | un assistant qui travaille dans un dossier, avec un rôle et une mémoire |
+| **CTO** | l'agent déjà en place, qui prépare ton ordinateur et t'aide à créer les autres |
 | **Session** | une conversation avec un agent, dans son dossier ; le guide dit aussi « conversation » |
 | **Conversations** | un échange hors de tout projet |
 | **Service** | Claude, Antigravity ou OpenCode : ce qui fournit les modèles |

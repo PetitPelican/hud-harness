@@ -238,13 +238,18 @@ def _refuse_constante(c):
 
 
 def _lit_json(f):
-    """Le JSON d'un fichier, ou None s'il manque ou n'est pas du JSON valide."""
+    """Le JSON d'un fichier ; `{}` s'il est absent ou vide. PRÉSENT MAIS ILLISIBLE, il se
+    refuse : le prendre pour absent le réécrirait, et effacerait les permissions qu'il porte.
+    `utf-8-sig` : Windows met souvent une marque en tête d'un fichier par ailleurs valide."""
     import json
     try:
-        with open(f, encoding="utf-8", newline="") as h:
-            return json.loads(h.read(), parse_constant=_refuse_constante), True
-    except (OSError, ValueError, RecursionError):
-        return None, False
+        with open(f, encoding="utf-8-sig", newline="") as h:
+            texte = h.read()
+        return json.loads(texte, parse_constant=_refuse_constante) if texte.strip() else {}
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError, RecursionError) as e:
+        _illisible("illisible (%s)" % e)
 
 
 def reglages(f):
@@ -256,9 +261,7 @@ def reglages(f):
     changer, c'est brouiller un `git status` pour rien.
     """
     import json
-    v, ok = _lit_json(f)
-    if not ok or v is None:
-        v = {}
+    v = _lit_json(f)
     if not isinstance(v, dict):
         _illisible("le fichier n'est pas un objet JSON")
     manque = []

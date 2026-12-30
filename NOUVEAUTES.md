@@ -3,6 +3,12 @@
 Ce qui change pour qui utilise le paquet. Un changement qui casse un usage existant est
 marqué **à savoir**.
 
+## 1.4.2
+
+- **Des réglages abîmés ne sont plus remplacés.** À la pose, un fichier de réglages illisible était pris pour un fichier absent : ses permissions étaient perdues. La pose s'arrête et le dit. Un fichier valide enregistré avec une marque d'ordre des octets est lu normalement.
+- **Le montage d'un atelier rend un résultat lisible** : `atelier-monte --json`, et un code de sortie relu sur le disque. `--sans-poste` n'écrit rien hors de la racine. Sans dépôt git dans le dossier du CTO, la pose s'arrête au lieu de remonter dans un dossier parent.
+- **Guide** : ce qu'il faut avant de commencer, le CTO, vider la conversation d'un agent.
+
 ## 1.4.1
 
 - Un geste refusé par le mode auto est rappelé une fois en fin de tour, seulement si l'agent

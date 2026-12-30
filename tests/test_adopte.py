@@ -2,12 +2,14 @@
 """Les essais de `harnais adopte`."""
 import contextlib
 import io
+import json
 import os
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "py"))
 import adopte  # noqa: E402
@@ -253,6 +255,36 @@ class CasLimites(unittest.TestCase):
         self.assertIn("n'est pas un objet JSON", err.getvalue())
         with open(os.path.join(d, ".claude/settings.json"), encoding="utf-8") as h:
             self.assertEqual(h.read(), "[1]")
+
+
+class ReglagesAbimes(unittest.TestCase):
+    """Un `settings.json` présent mais illisible n'est PAS un fichier absent : le remplacer
+    effaçait les permissions de la personne (vu le 30/12/2026)."""
+
+    def pose(self, octets):
+        d = tempfile.mkdtemp(prefix="adopte-abime-")
+        self.addCleanup(shutil.rmtree, d, True)
+        f = os.path.join(d, "settings.json")
+        if octets is not None:
+            with open(f, "wb") as h:
+                h.write(octets)
+        return f
+
+    def test_abime_refuse(self):
+        for octets in (b'{"permissions": {"deny": ["X"]},}', b"{ pas du json", b"\xff\xfe{\x00"):
+            with mock.patch("sys.stderr", io.StringIO()) as err, self.assertRaises(SystemExit) as e:
+                adopte.reglages(self.pose(octets))
+            self.assertEqual(e.exception.code, 2)
+            self.assertIn("REFUS", err.getvalue())
+
+    def test_une_marque_en_tete_garde_les_permissions(self):
+        texte, manque = adopte.reglages(self.pose(b'\xef\xbb\xbf{"permissions": {"deny": ["X"]}}'))
+        self.assertEqual(json.loads(texte)["permissions"], {"deny": ["X"]})
+        self.assertTrue(manque)
+
+    def test_absent_ou_vide_se_pose(self):
+        for octets in (None, b"", b" \n"):
+            self.assertIs(json.loads(adopte.reglages(self.pose(octets))[0])["enabledPlugins"][adopte.PAQUET], True)
 
 
 if __name__ == "__main__":

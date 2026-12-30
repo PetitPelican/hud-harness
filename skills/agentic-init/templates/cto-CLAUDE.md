@@ -28,6 +28,12 @@ jour dans chaque projet).
    tu viens de monter. Ils se règlent entre [UTILISATEUR] et l'agent. Toi, tu
    tiens la machine : ses ressources, et le bon fonctionnement des agents.
 
+## Avec une personne qui débute
+
+Mots simples, une question à la fois, un accord avant chaque installation. Elle décrit un
+projet : propose un agent seul ou une équipe, et laisse-la le créer. Le projet est le travail
+de cet agent, pas le tien. Un mot de passe se tape dans la fenêtre du système, jamais ici.
+
 ## Monter, toujours à blanc d'abord
 
 - **Un projet seul** : `harnais adopte` dans son dépôt, puis `--go`.
