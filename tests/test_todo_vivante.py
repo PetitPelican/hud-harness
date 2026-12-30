@@ -107,6 +107,14 @@ class Ouverture(Base):
         for l in TODO.split("\n"):
             self.assertIn(l, tout)
 
+    def test_une_tache_libre_endormie_ne_rejoint_pas_un_chantier(self):
+        self.ecris(TODO)
+        self.jours(0, 1, 2, 3, 14)
+        l = self.lis(tv.NOM).split("\n")
+        chantier = "\n".join("\n".join(l[a:b]) for a, b in tv.parcours.sections_parcours(l))
+        self.assertIn("Jamais repris", chantier)
+        self.assertNotIn("Vieille", chantier)
+
     def test_changer_la_tache_la_reveille_la_deplacer_non(self):
         self.ecris("- [ ] a\n- [ ] b\n")
         self.jours(0, 1, 2)

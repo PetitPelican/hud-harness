@@ -57,8 +57,8 @@ cette conversation ; cherche-le à son emplacement habituel avant de conclure à
 Si l'installation est refusée ou bloquée, n'essaie pas de contourner. Donne la page officielle
 (python.org, git-scm.com). Sur un ordinateur d'entreprise, renvoie vers la personne qui le gère.
 
-Quand Python et Git répondent, dis-le. HUD pose alors le harnais, qui apporte la mémoire et les
-gardes. Ne le pose pas toi-même.
+Quand Python et Git répondent, dis-le, puis : « Il reste le harnais : le bouton est juste en
+dessous. » Il apporte la mémoire et les gardes. Ne le pose pas toi-même.
 
 ## 3. Proposer le premier agent
 

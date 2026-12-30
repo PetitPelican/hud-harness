@@ -100,7 +100,10 @@ def endort(texte, vues, jour):
     reste = "\n".join(x for k, x in enumerate(l) if k not in sort)
     if dort:
         reste = re.sub(r"\n{3,}", "\n\n", reste)
-    return reste, [t for _, _, t in sorted(dort)], neuves
+    # Les chantiers en dernier : une tâche libre écrite après un chantier en passerait
+    # pour une étape.
+    dort.sort(key=lambda d: (d[2].startswith("#"), d[0]))
+    return reste, [t for _, _, t in dort], neuves
 
 
 def _releve(todo):

@@ -19,7 +19,7 @@
 | **Garde** | un automatisme qui refuse un geste ou te demande ton accord |
 | **Fiche métier**, **profil** | ce qui prépare l'agent pour un métier, choisi à la création |
 | **Compétence** | un savoir-faire qu'on appelle au besoin |
-| **Connecteur**, **service branché** | l'accès à un autre logiciel |
+| **Service branché** | l'accès à un autre logiciel |
 | **Sous-agent** | un aide temporaire lancé par un agent pour un morceau du travail |
 | **Équipe** | plusieurs agents sur un projet, avec une mémoire commune |
 | **Atelier** | l'ensemble de tes agents, et la page qui sert à s'en occuper |

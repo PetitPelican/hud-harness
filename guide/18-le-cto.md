@@ -37,15 +37,16 @@ autorises ou tu refuses. Rien ne s'installe sans toi.
   fenêtre**, jamais dans la conversation.
 - Sur un ordinateur d'entreprise, l'installation peut être bloquée. Il te le dit, et tu demandes
   à la personne qui gère les ordinateurs.
-- Tant que Python et Git manquent, il travaille **sans les gardes** du harnais : lis bien
-  chaque demande avant d'accepter.
+- Quand Python et Git sont là, clique sur **Installer le harnais**, dans sa conversation : HUD le
+  télécharge et le met en place. Il donne à tes agents leur mémoire et leurs gardes.
+- Avant ce clic, le CTO travaille **sans les gardes** : lis bien chaque demande avant d'accepter.
 
-## Le CTO ou l'Aide ?
+## Le CTO ou le Guide ?
 
-| | L'Aide | Le CTO |
+| | Le Guide | Le CTO |
 |---|---|---|
-| Ce que c'est | des réponses tirées de ce guide | un agent, avec une mémoire |
-| Elle ou il agit ? | non, elle dit où cliquer | oui, avec ton accord |
+| Ce que c'est | un bouton, au pied de la barre de gauche : il répond d'après ces pages | un agent, avec une mémoire |
+| Il agit ? | non, il dit où cliquer | oui, avec ton accord |
 | Pour quoi | « Où est ce réglage ? » | « Installe-moi ce qu'il faut. » |
 
 Garde le CTO : tu en auras besoin à chaque nouveau projet, ou quand quelque chose ne marche plus.

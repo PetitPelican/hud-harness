@@ -23,7 +23,7 @@ as déjà ; un seul suffit :
 
 Selon le service, il faut un abonnement payant ou non : regarde ses conditions. « Passer », en
 haut à droite, ferme cet accueil. Plus tard, les comptes se connectent dans les **Réglages**
-(l'engrenage, ou `Ctrl+,`), catégorie **Comptes**.
+(la roue, ou `Ctrl+,`), catégorie **Comptes**.
 
 Clique sur « Se connecter », valide sur la page qui s'ouvre, reviens. Si la page te donne un
 code, colle-le dans HUD. Si HUD affiche un code, vérifie que la page montre le même.
@@ -50,10 +50,10 @@ avant ton clic sur « Créer l'agent et ouvrir ». Sa conversation s'ouvre.
 Bouton **Créer agent / équipe**, à gauche, sous « Nouvelle session ». Pour un agent seul,
 trois étapes :
 
-1. **Forme & dossier** : « Agent seul » pour commencer, un nom, et si tu veux son objectif en
+1. **Agent** : « Agent seul » pour commencer, un nom, et si tu veux son objectif en
    une phrase. HUD crée un dossier neuf.
-2. **Fiche métier** : le profil qui ressemble le plus à ce que tu attends.
-3. **Outils & budget** : garde ce que le profil propose. HUD montre ce qu'il va créer avant de
+2. **Métier** : le profil qui ressemble le plus à ce que tu attends.
+3. **Outils** : garde ce que le profil propose. HUD montre ce qu'il va créer avant de
    le faire.
 
 ## 3. Lui dire quoi faire
@@ -69,9 +69,9 @@ Ouvre **Conversations**, en bas de la barre de gauche : le modèle te répond sa
 que dans le dossier de la conversation. C'est pratique pour réfléchir ou te renseigner. Pour un
 travail qui dure, crée un agent.
 
-## Demander à l'aide
+## Demander au guide
 
-Le bouton **Aide** est en bas à droite de la conversation ; au téléphone, en haut. Pose ta
-question avec tes mots : l'aide répond d'après ce guide et peut t'éclairer le bon bouton. Elle ne
-clique jamais à ta place. Il lui faut un compte Claude, et elle utilise un peu de ton forfait. Sans
-elle, le guide se lit au même endroit.
+Le bouton **Guide** est au pied de la barre de gauche ; barre fermée ou au téléphone, en haut. Pose ta
+question avec tes mots : il répond d'après ces pages et peut t'éclairer le bon bouton. Il ne
+clique jamais à ta place. Il lui faut un compte Claude, et il utilise un peu de ton forfait. Sans
+compte, ses pages se lisent au même endroit.

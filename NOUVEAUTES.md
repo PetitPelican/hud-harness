@@ -3,6 +3,12 @@
 Ce qui change pour qui utilise le paquet. Un changement qui casse un usage existant est
 marqué **à savoir**.
 
+## 1.4.3
+
+- **Fichier de sommeil** : une tâche libre endormie en même temps qu'un chantier n'y passe plus pour une étape de ce chantier.
+- **Guide** : Python, Git et le harnais dès la page d'entrée ; un bouton pour installer le harnais ; la page d'accueil se rouvre depuis les Réglages.
+- Noms d'exemple neutres dans les essais.
+
 ## 1.4.2
 
 - **Des réglages abîmés ne sont plus remplacés.** À la pose, un fichier de réglages illisible était pris pour un fichier absent : ses permissions étaient perdues. La pose s'arrête et le dit. Un fichier valide enregistré avec une marque d'ordre des octets est lu normalement.
