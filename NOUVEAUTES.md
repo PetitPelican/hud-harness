@@ -3,6 +3,16 @@
 Ce qui change pour qui utilise le paquet. Un changement qui casse un usage existant est
 marqué **à savoir**.
 
+## 1.4.1
+
+- Un geste refusé par le mode auto est rappelé une fois en fin de tour, seulement si l'agent
+  ne l'a pas dit à l'humain.
+- **La todo se vide toute seule.** À l'ouverture d'une session, les tâches finies partent dans
+  `todo-fait.md`, et celles qui n'ont pas bougé depuis quatorze jours (dont cinq où l'agent a été ouvert) dans `todo-sommeil.md`.
+  Rien n'est effacé.
+- **À savoir** : quinze tâches ouvertes au plus. Au-delà, une liste qui grandit encore est
+  renvoyée en fin de tour ; un chantier « Parcours » compte pour une seule.
+
 ## 1.4.0
 
 - **Changer le profil d'un agent** : `harnais profil` montre ce qui change, l'écrit, et sait

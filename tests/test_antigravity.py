@@ -274,6 +274,7 @@ class Manifeste(unittest.TestCase):
         # Outils natifs câblés (boutons de question, workflows) ; sans équivalent : rien.
         self.assertIn(("PreToolUse", "ask_question", "questions"), vus)
         self.assertIn(("PreToolUse", "invoke_subagent|run_workflow", "sous-agent"), vus)
+        self.assertNotIn("refus-auto", [v[2] for v in vus])
 
     def test_la_version_suit_celle_du_paquet(self):
         with open(os.path.join(RACINE, ".claude-plugin", "plugin.json"), encoding="utf-8") as h:

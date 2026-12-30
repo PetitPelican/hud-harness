@@ -294,10 +294,12 @@ _DEPOT = pathlib.Path(__file__).resolve().parent.parent
 AILLEURS = {
     "B16-local":      ("controles/faits-experts.sh", "B16-local"),
     "B17-commande":   ("tests/test_attente.py", "class EssaisB17"),
+    "B17-refus-auto": ("tests/test_attente.py", "test_un_refus_du_mode_auto_tu_est_rappele_une_fois"),
     "B19-boutons":    ("tests/test_attente.py", "questions_en_clair"),
     "B20-sans-etape": ("tests/test_parcours_controle.py", "class SansEtape"),
     "B21-faits-candidats": ("tests/test_faits.py", "def test_B21_la_fin_de_tour_exige_la_question_une_fois"),
     "B22-etat-a-la-cloture": ("tests/test_etat.py", "def test_B22_la_cloture_sans_etat_renvoie_une_fois_par_session"),
+    "B23-todo-deborde": ("tests/test_todo_vivante.py", "def test_la_fin_de_tour_renvoie_une_liste_qui_deborde"),
     "B25-boite": ("tests/test_boite.py", "def test_un_message_arrive_pendant_le_tour_est_remis_a_la_fin"),
     "B24-file-hud": ("tests/test_file_hud.py", "def test_toute_fin_de_tour_dit_ce_qui_reste_une_fois_par_tour"),
 }

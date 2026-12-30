@@ -465,7 +465,7 @@ def purge_temoins(jours):
     limite = time.time() - jours * 86400
     jetables = (".bloc", ".equipe", ".constat", ".tombe", ".faits", ".compteur", ".registre",
                 ".tete-etape", ".sans-etape", ".candidats", ".perimes", ".cloture",
-                ".forme", ".refus-auto")      # plus écrits depuis la 1.4.0
+                ".refus-auto", ".forme")      # `.forme` : plus écrit depuis la 1.4.0
     try:
         noms = os.listdir(etat_dir())
     except OSError:
@@ -1853,6 +1853,15 @@ def main(entree):
                                          else "le parcours « %s » est fini" % (p[0] or "todo")),
                        "B20-sans-etape", str(len(code)))
 
+    # --- 1 ter. B23 — LA LISTE DÉBORDE (1.4.1) -------------------------------
+    # B1 demande que la todo ait bougé : une ligne de plus suffisait. Ici, une
+    # liste au-delà du plafond ne grandit plus.
+    import todo_vivante
+    exces = todo_vivante.trop(todo, lis(todo)) if os.path.isfile(todo) else None
+    if exces:
+        sortie(2, todo_vivante.MSG_B23.format(ou_todo=ou_todo, n=exces[0], max=todo_vivante.MAX,
+                                              vise=exces[1]), "B23-todo-deborde", str(exces[0]))
+
     # --- 1 ter ter. CE QU'IL T'A DEMANDÉ DANS LE FIL — `!cible` -------------
     # La même garde que la précédente, seconde source : la conversation.
     f = os.path.join(ed, slug(agent) + ".cibles")
@@ -1990,6 +1999,13 @@ def main(entree):
             en_clair = questions_en_clair(dernier_message(data))
             if en_clair:
                 sortie(2, MSG_B19.format(en_clair[0]), "B19-boutons", str(len(en_clair)))
+    # Un geste refusé par le mode auto, et un message qui n'en dit rien : une fois.
+    import refus_auto
+    refus = refus_auto.lis_et_consomme(ed, session)
+    if refus is not None and not deja_renvoye and not refus_auto.en_parle(dernier_message(data)):
+        sortie(2, MSG_B17_REFUS.format(refus.get("outil", "?"), refus.get("raison", "")),
+               "B17-refus-auto", str(refus.get("outil", "?")))
+
     # --- 1 octies. LA CLÔTURE DES ÉTAPES DU PARCOURS (lot 1.4, 21/12/2026) ---
     # En OBSERVATION : notée selon sa preuve, jamais renvoyée (décision de
     # l'humain du 20/12). Avant la sortie « todo inchangée » : une étape cochée
@@ -2568,6 +2584,14 @@ MSG_B17 = (
     "L'humain n'a pas de terminal (app à distance) : demande-lui de répondre, d'approuver une demande de permission ou de changer de mode — jamais de taper. Réécris ton message sans cette ligne.\n"
     "\n"
     "Je ne te le redemande pas une seconde fois : c'est un avertissement, pas un blocage permanent."
+)
+
+MSG_B17_REFUS = (
+    "attente : le mode auto a refusé un geste pendant ce tour ({} — {}), et ton message n'en dit rien.\n"
+    "\n"
+    "Dis-le à l'humain en une ligne : ce qui a été refusé, et ce qui n'est pas fait à cause de ça. Le mode, c'est lui qui le règle. Ne contourne pas le refus par un autre chemin.\n"
+    "\n"
+    "Si tout est fait malgré ce refus, dis-le aussi en une ligne. Je ne te le redemande pas une seconde fois."
 )
 
 MSG_B13 = (

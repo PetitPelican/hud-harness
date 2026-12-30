@@ -219,7 +219,7 @@ détail est dans [`COMMENT-CA-MARCHE.md`](COMMENT-CA-MARCHE.md).
 
 | | |
 |---|---|
-| `hooks/hooks.json` | les dix-huit déclencheurs ; chacun lance le lanceur, rien d'autre |
+| `hooks/hooks.json` | les dix-neuf déclencheurs ; chacun lance le lanceur, rien d'autre |
 | `bin/harnais` | le lanceur : il trouve Python, ou dit qu'il manque |
 | `py/` | le programme, en Python, bibliothèque standard seule |
 | `skills/` | les compétences : monter un atelier, un projet, une équipe ; les parcours de métier |

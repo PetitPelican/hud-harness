@@ -58,7 +58,8 @@ def noms_fact():
 
 
 # `todo-fait.md` : l'archive écrite par `harnais parcours range --go` (lot 1.9).
-NOMS_MIND = ["state.md", "todo.md", "todo-fait.md"]
+# `todo-sommeil.md` : ce qui n'a pas bougé depuis deux semaines (`todo_vivante`, 1.4.1).
+NOMS_MIND = ["state.md", "todo.md", "todo-fait.md", "todo-sommeil.md"]
 
 # Le `cap` n'y est pas : il appartient au projet et vit dans `base.md`.
 CHAMPS_REQUIS = ["maj", "sante", "jalon"]

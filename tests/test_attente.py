@@ -603,6 +603,32 @@ class EssaisB17(unittest.TestCase):
         rc, err = self.fin_de_tour("Tape ceci :\n! python3 y.py", session="b17t")
         self.assertEqual(rc, 2, err)
 
+    def refuse(self, session):
+        rc, _ = self.appelle("refus-auto", {"session_id": session, "tool_name": "Edit",
+                                            "reason": "[Self-Modification]"})
+        self.assertEqual(rc, 0, "le crochet de refus ne bloque jamais")
+
+    def test_un_refus_du_mode_auto_tu_est_rappele_une_fois(self):
+        self.refuse("r1")
+        rc, err = self.fin_de_tour("C'est fait, la page est à jour.", session="r1")
+        self.assertEqual(rc, 2, err)
+        self.assertIn("Self-Modification", err)
+        self.assertNotIn("mode edit", err, "l'humain règle le mode, l'agent ne le lui demande pas")
+        self.assertEqual(self.fin_de_tour("C'est fait.", session="r1"), (0, ""), "une seule fois")
+
+    def test_un_message_qui_dit_le_refus_passe(self):
+        for i, m in enumerate(("L'écriture des réglages a été refusée, le reste est fait.",
+                               "Je suis bloqué sur l'écriture des réglages.",
+                               "Ce geste n'est pas autorisé ici : il reste à faire.")):
+            self.refuse("d%d" % i)
+            self.assertEqual(self.fin_de_tour(m, session="d%d" % i), (0, ""), m)
+
+    def test_sans_refus_dans_la_session_ou_deja_renvoye_rien(self):
+        self.refuse("autre")
+        self.assertEqual(self.fin_de_tour("C'est fait.", session="r3"), (0, ""))
+        self.refuse("r4")
+        self.assertEqual(self.fin_de_tour("C'est fait.", session="r4", actif=True)[0], 0, "pas de boucle")
+
     def test_la_garde_ne_redemande_pas_deux_fois(self):
         """Sans boucle : le tour déjà renvoyé (`stop_hook_active`) passe."""
         rc, _ = self.fin_de_tour("! python3 x.py", actif=True)
@@ -788,7 +814,7 @@ class EssaisPurge(unittest.TestCase):
                 "s1.experts.json": True,
                 # Lot 3 : la question des faits proposés, la péremption dite à la lecture.
                 "s1.candidats": True, "s1.perimes": True, "s1.cloture": True,
-                # Gardes retirées en 1.4.0.
+                # La forme des questions, retirée en 1.4.0, et un refus jamais lu.
                 "PO.forme": True, "s1.refus-auto": True,
                 # Le chantier suivi par agent (lot 3.5) : durable, jamais purgé.
                 "chantier-c-alpha.json": False,

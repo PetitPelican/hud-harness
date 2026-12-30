@@ -97,6 +97,16 @@ défait pas sa preuve.
 4. **Quand tout est coché** : `harnais parcours range --go` sort la section finie
    vers `todo-fait.md`, puis écrire le parcours suivant s'il y en a un.
 
+## Quinze au plus
+
+- **Quinze tâches ouvertes au plus**, un parcours comptant pour une. Au-delà, la fin de tour
+  renvoie une liste qui grandit encore : cocher le fini, réunir un même sujet, ou déplacer ce
+  qui attendra dans `todo-sommeil.md`, à côté.
+- **Un titre court en gras** (60 caractères au plus), puis le détail : l'humain lit le titre.
+- **À l'ouverture d'une session**, le harnais sort seul le fini (vers `todo-fait.md`) et ce qui
+  n'a pas bougé depuis quatorze jours, dont cinq d'ouverture (vers `todo-sommeil.md`). Une étape en cours et une
+  question à l'humain ne dorment jamais. Pour reprendre une tâche, la remettre dans la todo.
+
 ## Ranger
 
 ```

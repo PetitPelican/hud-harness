@@ -41,7 +41,7 @@ l'agent, qui doit traiter.
 | avant une commande, une lecture, une écriture | les **gardes** : elles refusent, ou demandent le clic de l'humain |
 | avant une question, un message, un sous-agent, une session, une page publiée | une garde pour chacun |
 | après un geste | le journal des commits, l'usage de la mémoire, le témoin des clés passées en clair |
-| fin de tour | les dix-neuf gardes ci-dessous |
+| fin de tour | les vingt gardes ci-dessous |
 
 Quatre principes :
 
@@ -54,7 +54,7 @@ Quatre principes :
 - **Une seule garde par commande.** Un seul démarrage de Python joue toutes les gardes des
   commandes ; au-delà de 20 secondes, elle refuse d'elle-même plutôt que d'être coupée.
 
-## 3. Les dix-neuf gardes de fin de tour
+## 3. Les vingt gardes de fin de tour
 
 Quand l'agent s'apprête à rendre la main, chacune peut le renvoyer travailler.
 Les numéros sautent : des gardes ont été retirées.
@@ -73,11 +73,12 @@ Les numéros sautent : des gardes ont été retirées.
 | **B13** | une question nouvelle rangée dans la todo sans être posée |
 | **B15** | mémoire partagée entre deux postes : le même passage modifié des deux côtés |
 | **B16** | expert : son registre local, qui identifie quelqu'un, est suivi par git |
-| **B17** | un message qui demande à l'humain de taper une commande |
+| **B17** | un message qui demande à l'humain de taper une commande, ou qui tait un geste refusé par le mode auto |
 | **B19** | une question posée en clair au lieu des boutons de l'app |
 | **B20** | du travail fait sans étape de parcours en cours |
 | **B21** | des faits proposés qui attendent, alors que le chantier est clos |
 | **B22** | un chantier clos sans que l'état ait bougé |
+| **B23** | une todo de plus de quinze tâches ouvertes qui grandit encore |
 | **B24** | un message en attente dans HUD que l'agent ignore |
 | **B25** | un message d'un coéquipier arrivé pendant le tour, pas lu |
 
@@ -102,7 +103,7 @@ chacune avec ce qu'elle refuse.
 | | Ce qui y vit | Ce qui n'y va pas |
 |---|---|---|
 | `brain/fact/` | ce qui est vrai du projet, pour tous ses agents | ce qui est daté, ou propre à un agent |
-| `brain/mind/` | où en est **un** agent (`state.md`), ce qui l'attend (`todo.md`) | l'historique, ce qu'un coéquipier doit savoir |
+| `brain/mind/` | où en est **un** agent (`state.md`), ce qui l'attend (`todo.md`, vidée à l'ouverture vers `todo-fait.md` et `todo-sommeil.md`) | l'historique, ce qu'un coéquipier doit savoir |
 | `docs/` | décisions et traces datées | ce qui est vrai maintenant |
 | mémoire automatique | les leçons de méthode, valables ailleurs | ce qui est propre à un projet |
 

@@ -34,6 +34,7 @@ def _trop_vieux(sous):
 TABLE = {
     "garde-commande": ("garde_commande", "main", "stdin-code"),
     "usage":         ("usage", "main", "stdin"),
+    "refus-auto":    ("refus_auto", "main", "stdin"),
     "journal":       ("journal", "main", "stdin"),
     "attente":       ("attente", "main", "stdin"),
     "briefing":      ("briefing", "main", "stdin"),
@@ -171,6 +172,7 @@ POSER LE HARNAIS SUR UN PROJET — le seul geste à connaître pour démarrer :
 
 APPELÉES PAR LE HARNAIS (chacune lit sa charge JSON sur l'entrée standard) :
   usage        PostToolUse/Read — note qu'une note de mémoire a servi ; dit la péremption d'un fait ouvert
+  refus-auto   PermissionDenied — note qu'un geste a été refusé par le mode auto
   journal      PostToolUse/Bash — écrit ce qui a été commité
   attente   Stop — ce qui attend le commanditaire, et les gardes
   briefing  SessionStart/UserPromptSubmit — le briefing d'entrée

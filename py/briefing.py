@@ -1563,6 +1563,17 @@ def _main(entree):
             l = synchro.demarrage(synchro_res, agent)
             if l is not None:
                 signaux.append(l)
+        # LA TODO SE VIDE (1.4.1) : après la récupération, avant de composer. Pas après un
+        # résumé (`compact`) : l'agent est au milieu de son tour, et la fin de tour doit
+        # encore voir ce qu'il vient de cocher.
+        if r is not None and charge.get("source") != "compact":
+            try:
+                import todo_vivante
+                mot = todo_vivante.tient(os.path.join(mind_de(r, memoire.resous(r)), "todo.md"))
+                if mot is not None:
+                    signaux.append(mot)
+            except Exception as e:      # noqa — le briefing part quand même
+                sys.stderr.write("harnais : todo non rangée (%s)\n" % e)
     texte = compose(r, projet, session)
     complet = texte
     # SUR MESSAGE, NE REDIRE QUE L'ÉCART (0.20.8). Mesuré sur 30 jours d'un poste

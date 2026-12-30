@@ -34,7 +34,7 @@ class Essais(unittest.TestCase):
         for n in ["extra.md", "notes.md", "base.txt", "Base.md"]:
             self.assertNotIn(n, noms_fact(), "%s devrait être refusé" % n)
         # `todo-fait.md` : l'archive que `harnais parcours range` écrit (lot 1.9).
-        self.assertEqual(NOMS_MIND, ["state.md", "todo.md", "todo-fait.md"])
+        self.assertEqual(NOMS_MIND, ["state.md", "todo.md", "todo-fait.md", "todo-sommeil.md"])
         self.assertNotIn("belief.md", NOMS_MIND)
 
         # `fact-neuf` VAUT `fact-ok` — la hiérarchie, pas une clé partagée.
