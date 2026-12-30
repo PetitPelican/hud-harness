@@ -301,5 +301,74 @@ class Libre(unittest.TestCase):
         self.assertIsNotNone(self.juge("git push origin main"))
 
 
+class DevLibre(unittest.TestCase):
+    """1.4.4 : `dev-oui: non` dans `fact/rules.md` lève le clic pour `dev` seul ;
+    `main`, toute branche de Production déclarée et le doute gardent le clic."""
+
+    def setUp(self):
+        import shutil
+        from unittest import mock
+        import adopte
+        self.h = os.path.realpath(tempfile.mkdtemp(prefix="envoi-dev-"))
+        self.addCleanup(shutil.rmtree, self.h, True)
+        env = mock.patch.dict(os.environ, {"HOME": self.h, "USERPROFILE": self.h,
+                                           "CLAUDE_PLUGIN_DATA": os.path.join(self.h, "data")})
+        env.start()
+        self.addCleanup(env.stop)
+        self.p = os.path.join(self.h, "ProjetA")
+        self.autre = os.path.join(self.h, "ProjetB")
+        for d in (self.p, self.autre):
+            os.makedirs(d)
+            subprocess.run(["git", "init", "-q", "-b", "dev"], cwd=d, check=True)
+            with mock.patch("sys.stdout"), mock.patch("sys.stderr"):
+                adopte.main([d, "--go"])
+        self.corps = "# Règles\n\n- une règle\n"
+
+    def regles(self, projet, entete):
+        chemin = os.path.join(projet, "brain", "fact", "rules.md")
+        with open(chemin, "w", encoding="utf-8") as h:
+            h.write(("---\n" + entete + "---\n" if entete else "") + self.corps)
+
+    def juge(self, cmd, projet=None, cible_pr=None):
+        from unittest import mock
+        d = projet or self.p
+        ctx = mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": d})
+        with ctx:
+            if cible_pr is not None:
+                with mock.patch.object(envoi, "_cible_pr", side_effect=lambda *a: cible_pr):
+                    return envoi.juge({"tool_name": "Bash", "cwd": d, "tool_input": {"command": cmd}})
+            return envoi.juge({"tool_name": "Bash", "cwd": d, "tool_input": {"command": cmd}})
+
+    def test_avec_et_sans_dev_oui_non(self):
+        # Sans réglage : dev et main attendent le clic.
+        self.assertIsNotNone(self.juge("git push origin dev"))
+        self.assertIsNotNone(self.juge("gh pr merge 12 --merge", cible_pr="dev"))
+        self.assertIsNotNone(self.juge("git push origin main"))
+        self.assertIsNotNone(self.juge("gh pr merge 12 --merge", cible_pr="main"))
+
+        # Avec dev-oui: non : dev passe ; main, Production déclarée et cible illisible restent au clic.
+        self.regles(self.p, "dev-oui: non\nproduction: live\n")
+        self.assertIsNone(self.juge("git push origin dev"))
+        self.assertIsNone(self.juge("git merge feat"))
+        self.assertIsNone(self.juge("gh pr merge 12 --merge", cible_pr="dev"))
+        self.assertIsNotNone(self.juge("git push origin main"))
+        self.assertIsNotNone(self.juge("gh pr merge 12 --merge", cible_pr="main"))
+        self.assertIsNotNone(self.juge("git push origin live"))
+        self.assertIsNotNone(self.juge("gh pr merge 12 --merge", cible_pr=""))
+
+        # Un autre projet sans le réglage ne change pas.
+        self.assertIsNotNone(self.juge("git push origin dev", projet=self.autre))
+        self.assertIsNotNone(self.juge("gh pr merge 12 --merge", projet=self.autre, cible_pr="dev"))
+
+        # Réglage retiré : le clic sur dev revient seul.
+        self.regles(self.p, "")
+        self.assertIsNotNone(self.juge("git push origin dev"))
+        self.assertIsNotNone(self.juge("gh pr merge 12 --merge", cible_pr="dev"))
+
+    def test_dev_declare_en_production_reste_protege(self):
+        self.regles(self.p, "dev-oui: non\nproduction: dev\n")
+        self.assertIsNotNone(self.juge("git push origin dev"))
+
+
 if __name__ == "__main__":
     unittest.main()

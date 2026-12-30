@@ -3,6 +3,10 @@
 Ce qui change pour qui utilise le paquet. Un changement qui casse un usage existant est
 marqué **à savoir**.
 
+## 1.4.4
+
+- **Garde des envois (`dev-oui: non`)** : un projet dont les règles (`fact/rules.md`) portent `dev-oui: non` ne demande plus le clic pour pousser ou fusionner vers `dev` ; `main`, toute branche de Production déclarée et toute cible illisible gardent le clic. Retirer la ligne le rétablit aussitôt.
+
 ## 1.4.3
 
 - **Fichier de sommeil** : une tâche libre endormie en même temps qu'un chantier n'y passe plus pour une étape de ce chantier.

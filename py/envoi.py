@@ -48,6 +48,12 @@ production déclarées (`production:`), à l'agent qui a le droit de les pousser
 la garde de la Production journalise chaque geste. Les autres branches
 principales et le doute attendent toujours.
 
+DÉVELOPPEMENT LIBRE (1.4.4) : un projet dont les règles portent `dev-oui: non`
+ne demande plus le clic pour les branches de développement (`dev`, `develop`,
+`development`), hors branches déclarées en `production:`. `main`, `master`,
+toute branche de Production et toute cible illisible attendent toujours le clic.
+Retirer la ligne rétablit aussitôt le clic.
+
 **fail-open** sur une entrée illisible : la commande suit ses réglages, comme avant.
 """
 import os
@@ -388,6 +394,16 @@ def _declarees(depart):
     return set(r[1]) if r is not None else set()
 
 
+def _dev_libre(depart):
+    """True si les règles du projet dispensent du clic pour `dev` (`dev-oui: non`)."""
+    import memoire
+    r = memoire.resous(depart)
+    if r.fact is None:
+        return False
+    e = P._entete(os.path.join(r.fact, "rules.md"))
+    return e.get("dev-oui", "").strip().lower() in ("non", "no", "false", "0")
+
+
 def juge(d):
     """La raison de demander le clic (`str`), ou None pour laisser la commande à ses réglages."""
     if not isinstance(d, dict) or d.get("tool_name") not in ("Bash", "PowerShell"):
@@ -400,7 +416,11 @@ def juge(d):
         cmd = cmd.replace("\\", "/")
     base = d.get("cwd") or os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd()
     depart = os.environ.get("CLAUDE_PROJECT_DIR") or base
-    raison = a_envoyer(cmd, base, principales=(PRINCIPALES | _declarees(depart)) - _libres(depart))
+    declarees = _declarees(depart)
+    principales = (PRINCIPALES | declarees) - _libres(depart)
+    if _dev_libre(depart):
+        principales -= DEVELOPPEMENT - declarees
+    raison = a_envoyer(cmd, base, principales=principales, cible_pr=_cible_pr)
     if raison is None:
         return None
     return ("envoi : %s. Décision du 17/12/2026 : l'agent commite, pousse et fusionne librement "
