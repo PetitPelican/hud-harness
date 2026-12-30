@@ -6,6 +6,7 @@ import glob
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -69,9 +70,9 @@ with open(reg, "w", encoding="utf-8") as h:
 
 class Poste(unittest.TestCase):
     def setUp(self):
-        t = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
-        self.addCleanup(t.cleanup)
-        self.t = os.path.realpath(t.name)
+        t = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, t, True)
+        self.t = os.path.realpath(t)
         self.reg = os.path.join(self.t, "installed_plugins.json")
         os.makedirs(os.path.join(self.t, "marche", ".claude-plugin"))
         os.makedirs(os.path.join(self.t, "cache", "0.1.0"))

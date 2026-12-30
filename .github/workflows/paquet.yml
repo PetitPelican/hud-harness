@@ -41,7 +41,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        machine: [windows-latest, macos-15, ubuntu-latest]
+        machine: [windows-latest, macos-15, ubuntu-24.04]  # la dernière ubuntu n'a plus Python 3.9
         python: ['3.9', '3.13']
     runs-on: ${{ matrix.machine }}
     defaults:
