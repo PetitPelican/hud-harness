@@ -27,11 +27,10 @@ import json
 import os
 import re
 import shutil
-import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
 
-import antigravity
+import hote
 
 HOTE = "opencode"
 # L'outil d'OpenCode → l'outil que nos gardes connaissent.
@@ -44,10 +43,6 @@ PROPRES = {"PreToolUse": ("droits", "crochets-projet"), "Stop": ("crochets-proje
 VOCABULAIRE = ("Tu tournes sous OpenCode, gardé par le harnais. Quand le harnais dit « aux boutons » "
                "ou AskUserQuestion, ton outil est `question` ; « sous-agent » ou Agent, c'est "
                "`subagent` ; Bash, c'est `shell`.")
-
-
-def _racine():
-    return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 # ── la charge ───────────────────────────────────────────────────────────
@@ -188,7 +183,7 @@ def ecrit_journal(d):
 # ── les gardes ──────────────────────────────────────────────────────────
 def gardes(moment, outil):
     """[(sous-commande, délai)] : celles de `hooks/hooks.json`, plus celles de cet hôte."""
-    with open(os.path.join(_racine(), "hooks", "hooks.json"), encoding="utf-8") as f:
+    with open(os.path.join(hote.racine(), "hooks", "hooks.json"), encoding="utf-8") as f:
         groupes = json.load(f)["hooks"].get(moment) or []
     out = []
     for g in groupes:
@@ -196,7 +191,7 @@ def gardes(moment, outil):
         if outil and motif and not re.match(r"(?:%s)$" % motif, outil):
             continue
         for h in g.get("hooks") or []:
-            sous = antigravity._sous(h.get("command"))
+            sous = hote.sous_commande(h.get("command"))
             if sous:
                 out.append((sous, int(h.get("timeout") or 30)))
     out.extend((sous, 30) for sous in PROPRES.get(moment, ()))
@@ -205,28 +200,20 @@ def gardes(moment, outil):
 
 def _environnement(dossier):
     env = dict(os.environ)
-    for k, v in antigravity.env_reglages(dossier).items():
+    for k, v in hote.env_reglages(dossier).items():
         env.setdefault(k, v)
     env.update(CLAUDE_PROJECT_DIR=dossier, HARNAIS_HOTE=HOTE, HARNAIS_TRADUIT="1",
-               CLAUDE_PLUGIN_ROOT=_racine(), PYTHONIOENCODING="utf-8")
+               CLAUDE_PLUGIN_ROOT=hote.racine(), PYTHONIOENCODING="utf-8")
     return env
 
 
 def _lance(sous, charge, env, dossier, limite):
     """(verdict, motif, contexte) d'une garde rejouée au format Claude."""
-    cmd = [sys.executable, "-S", "-E", os.path.join(_racine(), "py", "main.py"), sous]
-    try:
-        r = subprocess.run(cmd, input=json.dumps(charge, ensure_ascii=False).encode("utf-8"),
-                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, timeout=limite,
-                           cwd=dossier if os.path.isdir(dossier) else None)
-        sorti, erreur, code = (r.stdout.decode("utf-8", "replace"),
-                               r.stderr.decode("utf-8", "replace"), r.returncode)
-    except (subprocess.TimeoutExpired, OSError) as e:
-        sorti, erreur, code = "", "%s: %s" % (type(e).__name__, e), 1
+    sorti, erreur, code = hote.lance(sous, charge, env, dossier, limite)
     moment = charge["hook_event_name"]
-    if moment == "PreToolUse" and sous in antigravity.FERMEES and code not in (0, 2):
-        return "deny", antigravity.panne(sous, erreur), ""
-    verdict, motif, contexte = antigravity._lit(sorti)
+    if moment == "PreToolUse" and sous in hote.FERMEES and code not in (0, 2):
+        return "deny", hote.panne(sous, erreur), ""
+    verdict, motif, contexte = hote.lit(sorti)
     if verdict in ("deny", "block") or code == 2:
         return "deny", motif or erreur.strip() or contexte or "refusé par le harnais", ""
     return verdict, motif, contexte
@@ -241,14 +228,14 @@ def _annonce(dossier):
     regles = []
     for racine in (maison, dossier):
         if racine:
-            regles.extend(antigravity._regles_dossier(os.path.join(racine, ".claude", "rules")))
+            regles.extend(hote.regles_dossier(os.path.join(racine, ".claude", "rules")))
     for f in regles:
         try:
             with open(f, encoding="utf-8") as h:
-                morceaux.append("── %s ──\n%s" % (f, h.read(antigravity.CONSIGNES_MAX).strip()))
+                morceaux.append("── %s ──\n%s" % (f, h.read(hote.CONSIGNES_MAX).strip()))
         except (OSError, ValueError):
             continue
-    morceaux.append(antigravity.memoire(dossier, maison))
+    morceaux.append(hote.memoire(dossier, maison))
     morceaux.append(droits.annonce(dossier, maison))
     return "\n\n".join(m for m in morceaux if m)
 
@@ -330,7 +317,7 @@ def note_chargement(dossier):
     os.makedirs(d, exist_ok=True)
     with open(os.path.join(d, "temoin.json"), "w", encoding="utf-8") as f:
         json.dump({"quand": datetime.datetime.now().isoformat(timespec="seconds"),
-                   "version": _version(_racine()), "dossier": dossier}, f, ensure_ascii=False)
+                   "version": _version(hote.racine()), "dossier": dossier}, f, ensure_ascii=False)
 
 
 def posee():
@@ -344,7 +331,7 @@ def posee():
 def pose(source=None):
     """Copie le paquet chez OpenCode et écrit le chargeur. La copie précédente
     est remplacée d'un bloc ; le chargeur s'écrit en dernier."""
-    source = os.path.abspath(source or _racine())
+    source = os.path.abspath(source or hote.racine())
     d = dossier_opencode()
     cible, neuf = os.path.join(d, "harnais"), os.path.join(d, "harnais.neuf")
     if os.path.normcase(source) == os.path.normcase(os.path.abspath(cible)):
@@ -374,25 +361,34 @@ def retire():
     shutil.rmtree(os.path.join(d, "harnais"), ignore_errors=True)
 
 
+def _filet(*args):
+    """Les refus qu'OpenCode tient sans nous vont avec la pose (`filet.py`). Un échec
+    se dit : le module, lui, est posé."""
+    import filet
+    return filet.main(["opencode"] + list(args))
+
+
 def main(args):
     """`harnais opencode [--go] [--retire]` : l'état du harnais chez OpenCode ;
     `--go` le pose (ou l'enlève avec `--retire`). À blanc sans `--go`."""
     go, d = "--go" in args, dossier_opencode()
-    avant, ici = posee(), _version(_racine())
+    avant, ici = posee(), _version(hote.racine())
     if "--retire" in args:
         if go:
             retire()
+            _filet("--retire", "--go")
         sys.stdout.write("harnais %s (%s)\n" % ("retiré d'OpenCode" if go else "À RETIRER d'OpenCode", d))
         return 0
     if go:
         pose()
         sys.stdout.write("harnais %s posé chez OpenCode (%s) : tous les agents OpenCode de ce compte, "
                          "dès maintenant pour un serveur OpenCode déjà ouvert.\n" % (ici, d))
+        _filet("--go")
         return 0
     if not avant:
         sys.stdout.write("harnais absent d'OpenCode. `harnais opencode --go` pose la %s dans %s.\n" % (ici, d))
         return 1
-    t = temoin()
+    t, _ = temoin(), _filet()
     sys.stdout.write("harnais %s posé chez OpenCode (ici : %s).\n" % (avant, ici))
     if not t:
         sys.stdout.write("JAMAIS CHARGÉ : aucune session ne l'a encore chargé. S'il y en a eu une, "

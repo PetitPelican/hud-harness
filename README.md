@@ -215,6 +215,11 @@ aussi les consignes, la mémoire automatique et les droits refusés du projet, q
 ne lit pas seul. Ce qui n'a pas d'équivalent est dit à l'agent au début de session. Le
 détail est dans [`COMMENT-CA-MARCHE.md`](COMMENT-CA-MARCHE.md).
 
+`harnais filet antigravity --go` ajoute un filet : les fichiers de secrets interdits dans les
+réglages d'Antigravity lui-même, si nos gardes ne démarrent pas. Il couvre la racine du projet
+et le dossier personnel, pas les sous-dossiers, et interdit aussi d'y écrire. `--retire --go`
+l'enlève ; vos propres lignes restent.
+
 ## Sous OpenCode
 
 Le même paquet garde un agent OpenCode (mesuré sur la 2.6.7). Depuis le paquet :
@@ -238,6 +243,8 @@ Ce qui diffère :
 - **Un module en panne laisse tout passer, sans un mot.** `opencode` (sans option) dit quand
   le module s'est chargé pour la dernière fois ; « jamais » après une session veut dire que rien
   n'est gardé.
+  Un filet reste : `opencode --go` interdit aussi les fichiers de secrets dans les réglages
+  d'OpenCode, qui les refuse sans nous (une commande à joker et l'outil de recherche passent).
 - **En mode `--auto`, un geste qui demande l'accord de l'humain est refusé** : OpenCode
   l'accorderait sans personne.
 - En une commande `opencode run`, la session se ferme avant les gardes de fin de tour ; elles

@@ -3,6 +3,11 @@
 Ce qui change pour qui utilise le paquet. Un changement qui casse un usage existant est
 marqué **à savoir**.
 
+## 1.6.0
+
+- **Une recherche large ne montre plus un secret.** Chercher dans tout un dossier (outil de recherche, `grep -r`, `rg`, `git grep`) affichait aussi les lignes d'un fichier de secrets que Git n'ignore pas. La recherche est refusée si, et seulement si, elle en montrerait une ; le refus donne le fichier à exclure. Un filtre `*.json` n'est plus refusé d'office.
+- **Un filet sous OpenCode et Antigravity** (`harnais filet --go`) : les fichiers de secrets sont aussi interdits dans les réglages de l'app, pour le cas où nos gardes ne démarrent pas. Il se pose avec `harnais opencode --go` ; vos propres réglages restent. **À savoir** : sous Antigravity, il ne couvre que la racine du projet et le dossier personnel, et un agent n'y écrit plus non plus un `.env`.
+
 ## 1.5.0
 
 - **Le harnais garde aussi les agents OpenCode** (`harnais opencode --go`) : les mêmes gardes que sous Claude Code, à l'ouverture, avant chaque geste et en fin de tour. **À savoir** : un module en panne ne se voit pas seul (`harnais opencode` le dit) ; en mode `--auto`, un geste qui demande l'accord est refusé.

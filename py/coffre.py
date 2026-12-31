@@ -297,9 +297,15 @@ def _commande(prog, args, cwd=None):
             if secret_vise(f, cwd):
                 return ("`%s %s` affiche un fichier de secrets — pour ses noms seuls : "
                         "`grep -oE '^[A-Z_][A-Z0-9_]*=' %s` (ou `jq keys` pour un JSON)" % (prog, f, f), False)
+        if prog in ("grep", "egrep", "fgrep", "rg"):
+            import recherche
+            f = recherche.commande(prog, args, cwd)
+            if f:
+                return _large(prog, f, "`--exclude=%s`" % os.path.basename(f) if prog != "rg"
+                              else "`-g '!%s'`" % os.path.basename(f)), False
         return None
     if prog == "git":
-        return _git(args)
+        return _git(args, cwd)
     if prog in INTERPRETES:
         code = _code_en_ligne(prog, args)
         if code and _lit_un_secret(code):
@@ -317,7 +323,13 @@ GIT_REDUIT = {"--stat", "--name-only", "--name-status", "--shortstat", "--numsta
               "--exit-code", "--summary", "--dirstat", "--raw"}
 
 
-def _git(args):
+def _large(outil, fichier, exclure):
+    return ("cette recherche (`%s`) fouille aussi `%s`, un fichier de secrets, et en afficherait des "
+            "lignes avec leurs valeurs — exclus-le (%s), vise un dossier précis, ou ne demande que "
+            "les noms de fichiers" % (outil, fichier, exclure))
+
+
+def _git(args, cwd=None):
     i = 0
     while i < len(args) and args[i].startswith("-"):
         i += 2 if args[i] in GIT_OPTIONS_A_VALEUR else 1
@@ -332,12 +344,17 @@ def _git(args):
             a in ("-p", "--patch", "-u") or a.startswith("-L") for a in reste):
         return None
     for a in reste:
-        if a.startswith("-"):
-            continue
+        if a.startswith(("-", ":!", ":^", ":(exclude)")):
+            continue                        # une option, ou un fichier qu'on exclut
         chemin = a.split(":", 1)[1] if ":" in a and not re.match(r"^[A-Za-z]:[\\/]", a) else a
         if fichier_secret(chemin):
             return ("`git %s %s` affiche le contenu d'un fichier de secrets — `git %s --stat` "
                     "ou `--name-only` pour savoir ce qui a changé" % (sous, a, sous), False)
+    if sous == "grep" and not _reducteur("grep", reste):
+        import recherche
+        f = recherche.commande("git grep", reste, _valeur(args[:i], "-C") or cwd)
+        if f:
+            return _large("git grep", f, "`-- ':!%s'`" % f), False
     return None
 
 
@@ -624,11 +641,17 @@ def juge(d):
             import fnmatch
             chemin, motif = ti.get("path"), ti.get("glob")
             if ((isinstance(chemin, str) and fichier_secret(chemin))
-                    or (isinstance(motif, str) and any(
+                    # Un filtre qui vise un fichier caché ; `*.json` se juge sur le disque.
+                    or (isinstance(motif, str) and re.split(r"[\\/]", motif)[-1][:1] == "." and any(
                         fnmatch.fnmatch(n, re.split(r"[\\/]", motif)[-1])
                         for n in (".env", ".env.local", ".mcp.json")))):
                 raison = ("chercher en mode contenu dans un fichier de secrets affiche ses "
                           "valeurs — `output_mode: count` ou `files_with_matches`")
+            else:
+                import recherche
+                f = recherche.outil(ti, d.get("cwd"))
+                if f:
+                    raison = _large("recherche de contenu", f, "filtre `!%s`" % os.path.basename(f))
     else:
         return None
     return None if raison is None else "coffre : %s.%s" % (raison, FIN)
@@ -641,7 +664,8 @@ def main(entree):
     if coffre_app.main(entree, outils=("Read", "Grep")):
         return
     bas = entree.lower()
-    if not any(m in bas for m in ("doppler", "supabase", "gh", "security", "stripe", "vercel",
+    # Une recherche large ne nomme aucun secret : elle se juge toujours.
+    if '"grep"' not in bas and not any(m in bas for m in ("doppler", "supabase", "gh", "security", "stripe", "vercel",
                                   "env", "mcp.json", "secret", "printenv", "opencode")):
         return
     import json

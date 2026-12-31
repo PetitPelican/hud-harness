@@ -79,6 +79,11 @@ def main(args):
     for r in rouges:
         etat = "INSTABLE (vert joué seul)" if r["nom"] in instables else "ROUGE"
         print("\n══ %s : %s\n%s" % (r["nom"], etat, "\n".join(r["sortie"].splitlines()[-40:])))
+        if os.environ.get("GITHUB_ACTIONS"):
+            # Le journal d'une passe ne se lit que connecté ; une annotation, sans compte.
+            quoi = [l for l in r["sortie"].splitlines() if re.match(r"(FAIL|ERROR): |\w*(Error|Exception)\b", l)]
+            print("::error title=%s (%s)::%s" % (r["nom"], etat, "%0A".join(
+                l.replace("%", "%25")[:300] for l in quoi[:20]) or "aucun détail"))
     print("\n%d essais, %d sautés, %d fichiers, %d en échec dont %d instable(s) — %.0f s, %d à la fois"
           % (sum(r["n"] for r in res), sum(r["sautes"] for r in res), len(res), len(rouges),
              len(instables), time.time() - debut, a_la_fois))

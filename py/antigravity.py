@@ -39,8 +39,10 @@ ne jouent aucune garde.
 """
 import json
 import os
-import subprocess
 import sys
+
+from hote import (CONSIGNES_MAX, FERMEES, env_reglages, lance, lit, memoire, panne, racine,
+                  regles_dossier, sous_commande)
 
 # L'outil d'Antigravity → l'outil que nos gardes connaissent.
 OUTILS = {
@@ -71,30 +73,12 @@ _CONSIGNE = ("Prompt", "Task", "Instructions", "Message")
 DELAI = 14          # quand le manifeste ne dit rien du crochet
 MARGE = 6           # ce qu'il faut garder pour démarrer, traduire et écrire la réponse
 
-# Décision du 07/12/2026. Mesuré en session réelle (agy 1.5.18) : un crochet qui
-# plante, dépasse son délai ou ne part pas LAISSE PASSER le geste. Les gardes de
-# l'irréversible — Production, envois vers la branche principale, consignes —
-# écrivent donc un refus quand elles ne peuvent pas juger. Les autres laissent
-# passer : une panne ne doit pas arrêter tout un agent pour une lecture.
-FERMEES = ("garde-commande", "consignes", "contournement", "production", "envoi", "crochets-projet")
-
-
-def panne(sous, detail):
-    """Le refus d'une garde qui n'a pas pu juger, dit pour que l'agent le rapporte."""
-    lignes = [l.strip() for l in (detail or "").splitlines() if l.strip()]
-    return ("harnais : la garde « %s » est en panne et n'a pas pu juger ce geste. Elle protège "
-            "de l'irréversible : le geste est refusé par précaution. Ne le tente pas par un autre "
-            "chemin ; dis-le à l'humain, avec ce détail : %s"
-            % (sous, (lignes[-1] if lignes else "aucun")[:300]))
-
-
 def delai(sous, moment):
     """Le temps laissé à la garde : MOINS que celui que l'hôte laisse au crochet
     (manifeste natif). Passé le sien, Antigravity coupe et laisse passer — une
     garde qui répond après n'a rien refusé."""
-    racine = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     try:
-        with open(os.path.join(racine, "hooks.json"), encoding="utf-8") as f:
+        with open(os.path.join(racine(), "hooks.json"), encoding="utf-8") as f:
             groupes = (json.load(f).get(NOM) or {}).get(moment) or []
         for g in groupes:
             for h in g.get("hooks") or [g]:
@@ -292,26 +276,6 @@ def dernier_message(chemin):
     return ""
 
 
-def _lit(sorti):
-    """(verdict, motif, contexte) d'après ce qu'une garde a écrit pour Claude Code."""
-    sorti = (sorti or "").strip()
-    if not sorti:
-        return None, "", ""
-    try:
-        j = json.loads(sorti)
-    except (ValueError, RecursionError):
-        return None, "", sorti          # du texte nu : un contexte, comme sous Claude Code
-    if not isinstance(j, dict):
-        return None, "", sorti
-    hso = j.get("hookSpecificOutput") if isinstance(j.get("hookSpecificOutput"), dict) else {}
-    verdict = hso.get("permissionDecision")
-    motif = hso.get("permissionDecisionReason") or j.get("reason") or ""
-    if j.get("decision") == "block":
-        verdict = "block"
-    contexte = hso.get("additionalContext") or j.get("systemMessage") or ""
-    return verdict, motif if isinstance(motif, str) else "", contexte if isinstance(contexte, str) else ""
-
-
 def _consigne(texte):
     return {"injectSteps": [{"systemMessage": {"systemMessage": texte}}]}
 
@@ -320,7 +284,7 @@ def sortie(moment, sorti, erreur, code, sous=None):
     """Ce qu'Antigravity doit lire, en texte. "" = ne rien écrire (rien à dire)."""
     if moment == "PreToolUse" and sous in FERMEES and code not in (0, 2):
         return json.dumps({"decision": "deny", "reason": panne(sous, erreur)}, ensure_ascii=True)
-    verdict, motif, contexte = _lit(sorti)
+    verdict, motif, contexte = lit(sorti)
     refus = verdict in ("deny", "block") or code == 2
     if refus and not motif:
         motif = (erreur or "").strip() or contexte or "refusé par le harnais"
@@ -348,54 +312,6 @@ def sortie(moment, sorti, erreur, code, sous=None):
             return json.dumps({"decision": "continue", "reason": motif}, ensure_ascii=True)
         return ""
     return ""
-
-
-CONSIGNES_MAX = 30000
-_ENV_PREFIXES = ("HARNAIS_", "ATTENTE_", "CLAUDE_MEMOIRE_")
-_ENV_RESERVEES = {"HARNAIS_HOTE", "HARNAIS_TRADUIT", "HARNAIS_PYTHON"}
-
-
-def env_reglages(dossier, maison=None):
-    """Variables `env` du harnais lues dans les réglages Claude (machine, projet, local).
-    Antigravity ne lit pas `.claude/settings.json` : sans cela, `ATTENTE_DESTINATAIRES`,
-    `HARNAIS_PROFIL`, `HARNAIS_PROJETS`… restent muets. Seuls les
-    préfixes du harnais passent, jamais un secret ni une variable système."""
-    if maison is None:
-        maison = os.environ.get("HOME") or os.environ.get("USERPROFILE") or ""
-    sources = []
-    if maison:
-        sources.append(os.path.join(maison, ".claude", "settings.json"))
-    if dossier:
-        sources.append(os.path.join(dossier, ".claude", "settings.json"))
-        sources.append(os.path.join(dossier, ".claude", "settings.local.json"))
-    out = {}
-    for s in sources:
-        try:
-            with open(s, encoding="utf-8-sig") as f:
-                j = json.load(f)
-        except (OSError, ValueError, RecursionError):
-            continue
-        bloc = j.get("env") if isinstance(j, dict) else None
-        if not isinstance(bloc, dict):
-            continue
-        for k, v in bloc.items():
-            if (isinstance(k, str) and isinstance(v, str)
-                    and k.startswith(_ENV_PREFIXES) and k not in _ENV_RESERVEES):
-                out[k] = v
-    return out
-
-
-def _regles_dossier(racine_rules):
-    """Tous les `.md` d'un dossier `.claude/rules/`, triés de façon stable."""
-    if not os.path.isdir(racine_rules):
-        return []
-    out = []
-    for base, dirs, noms in os.walk(racine_rules):
-        dirs.sort()
-        for n in sorted(noms):
-            if n.lower().endswith(".md"):
-                out.append(os.path.join(base, n))
-    return out
 
 
 def _dans_bornes(cible, bornes):
@@ -457,7 +373,7 @@ def consignes(dossier, maison=None):
     fichiers = []
     if maison:
         fichiers.append(os.path.join(maison, ".claude", "CLAUDE.md"))
-        fichiers.extend(_regles_dossier(os.path.join(maison, ".claude", "rules")))
+        fichiers.extend(regles_dossier(os.path.join(maison, ".claude", "rules")))
     chaine, d = [], os.path.abspath(dossier)
     for _ in range(8):
         chaine.append(d)
@@ -469,7 +385,7 @@ def consignes(dossier, maison=None):
         fichiers.append(os.path.join(etage, "CLAUDE.md"))
         fichiers.append(os.path.join(etage, ".claude", "CLAUDE.md"))
         fichiers.append(os.path.join(etage, "CLAUDE.local.md"))
-    fichiers.extend(_regles_dossier(os.path.join(os.path.abspath(dossier), ".claude", "rules")))
+    fichiers.extend(regles_dossier(os.path.join(os.path.abspath(dossier), ".claude", "rules")))
 
     bornes = [b for b in (dossier, maison) if b]
     blocs, vus, total = [], set(), 0
@@ -513,29 +429,6 @@ def consignes(dossier, maison=None):
             + ("\n\n" + refus if refus else ""))
 
 
-MEMOIRE_LIGNES, MEMOIRE_MAX = 200, 25000   # la part que Claude Code charge d'office
-
-
-def memoire(dossier, maison):
-    """La mémoire automatique que Claude Code tient pour ce dossier : son index,
-    et où lire le reste. Antigravity ne la connaît pas."""
-    import socle
-    if not maison:
-        return ""
-    d = os.path.join(maison, ".claude", "projects",
-                     socle.cle_memoire(socle.dossier_de_la_memoire(dossier)), "memory")
-    try:
-        with open(os.path.join(d, "MEMORY.md"), encoding="utf-8") as h:
-            t = h.read(MEMOIRE_MAX).strip()
-    except (OSError, ValueError):
-        return ""
-    if not t:
-        return ""
-    return ("MÉMOIRE AUTOMATIQUE de cet agent (dossier %s, partagé avec Claude Code : lis la note "
-            "citée avant de t'y fier, écris-y tes leçons de la même façon).\n%s"
-            % (d, "\n".join(t.split("\n")[:MEMOIRE_LIGNES])))
-
-
 def joue(sous, texte):
     """Rejoue la garde `sous` au format Claude et écrit la réponse d'Antigravity.
     Rend le code de sortie du crochet (0 : Antigravity lit la sortie)."""
@@ -566,23 +459,11 @@ def _joue(sous, d, moment):
     env["CLAUDE_PROJECT_DIR"] = projet(d)
     env["HARNAIS_HOTE"] = "antigravity"
     env["HARNAIS_TRADUIT"] = "1"
-    racine = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    env["CLAUDE_PLUGIN_ROOT"] = env.get("PLUGIN_ROOT") or racine
+    env["CLAUDE_PLUGIN_ROOT"] = env.get("PLUGIN_ROOT") or racine()
     if env.get("PLUGIN_DATA"):
         env["CLAUDE_PLUGIN_DATA"] = env["PLUGIN_DATA"]
     env["PYTHONIOENCODING"] = "utf-8"
-    cmd = [sys.executable, "-S", "-E", os.path.join(racine, "py", "main.py"), sous]
-    try:
-        r = subprocess.run(cmd, input=json.dumps(entree(d), ensure_ascii=False).encode("utf-8"),
-                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, timeout=limite,
-                           cwd=projet(d) if os.path.isdir(projet(d)) else None)
-        sorti = r.stdout.decode("utf-8", "replace")
-        erreur = r.stderr.decode("utf-8", "replace")
-        code = r.returncode
-    except subprocess.TimeoutExpired:
-        sorti, erreur, code = "", "harnais : la garde « %s » n'a pas fini de juger en %d s." % (sous, limite), 1
-    except OSError as e:
-        sorti, erreur, code = "", "harnais : la garde « %s » n'a pas pu partir (%s)." % (sous, e), 1
+    sorti, erreur, code = lance(sous, entree(d), env, projet(d), limite)
     if moment == "SessionStart" and sous == "briefing":
         plus = consignes(projet(d))
         import boite
@@ -592,12 +473,12 @@ def _joue(sous, d, moment):
                 "`%s dis <agent> \"<message>\"`. L'envoi de HUD (cockpit, send_message) refuse "
                 "un agent ouvert dans un terminal : ne passe pas par lui." % boite._lanceur())
         if plus:
-            _, _, ctx = _lit(sorti)
+            _, _, ctx = lit(sorti)
             sorti = (ctx + "\n\n" if ctx else "") + plus
     rendu = sortie(moment, sorti, erreur, code, sous)
     if erreur.strip() and not (moment in ("PreToolUse", "Stop") and code == 2):
         sys.stderr.write(erreur if erreur.endswith("\n") else erreur + "\n")
-    _, _, contexte = _lit(sorti)
+    _, _, contexte = lit(sorti)
     if moment == "PostToolUse" and contexte:
         sys.stderr.write("harnais : %s\n" % contexte)
     if rendu:
@@ -639,12 +520,6 @@ PROPRES = {"PreToolUse": [{"matcher": "*", "hooks": [
     "Stop": [{"type": "command", "command": "sh ./bin/harnais crochets-projet", "timeout": 60}]}
 
 
-def _sous(commande):
-    import re
-    m = re.search(r'exec sh "\$b" ([\w-]+)', commande or "")
-    return m.group(1) if m else None
-
-
 def crochets(claude):
     """Le `hooks.json` d'Antigravity, d'après celui de Claude Code (`{"hooks": …}`).
     Un moment ou un outil sans équivalent ne produit rien."""
@@ -663,7 +538,7 @@ def crochets(claude):
                 continue
             mains = []
             for h in g.get("hooks") or []:
-                sous = _sous(h.get("command"))
+                sous = sous_commande(h.get("command"))
                 if sous:
                     # Deux Python par crochet (le traducteur, puis la garde) : dix secondes de plus.
                     mains.append({"type": "command", "command": "sh ./bin/harnais %s" % sous,
@@ -679,13 +554,9 @@ def crochets(claude):
     return {NOM: out}
 
 
-def _racine():
-    return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-
-
 def manifeste():
     """(plugin.json, hooks.json) d'Antigravity, en texte, tels que le paquet doit les livrer."""
-    r = _racine()
+    r = racine()
     with open(os.path.join(r, ".claude-plugin", "plugin.json"), encoding="utf-8") as f:
         p = json.load(f)
     with open(os.path.join(r, "hooks", "hooks.json"), encoding="utf-8") as f:
@@ -702,8 +573,8 @@ def manifeste():
 def ecrit(args):
     """`harnais antigravity-manifeste [--go]` : montre, ou écrit, le manifeste natif."""
     plugin, hooks = manifeste()
-    cibles = ((os.path.join(_racine(), ".antigravity-plugin", "plugin.json"), plugin),
-              (os.path.join(_racine(), "hooks.json"), hooks))
+    cibles = ((os.path.join(racine(), ".antigravity-plugin", "plugin.json"), plugin),
+              (os.path.join(racine(), "hooks.json"), hooks))
     go = "--go" in args
     for chemin, texte in cibles:
         try:

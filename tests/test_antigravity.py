@@ -426,7 +426,7 @@ class Panne(unittest.TestCase):
 
     def test_la_garde_qui_ne_part_pas_ou_ne_finit_pas(self):
         for panne in (subprocess.TimeoutExpired("garde", 1), OSError("introuvable")):
-            with mock.patch.object(A.subprocess, "run", side_effect=panne):
+            with mock.patch.object(subprocess, "run", side_effect=panne):
                 code, sorti = self.joue("garde-commande")
                 self.assertEqual(code, 0)
                 self.assertEqual(json.loads(sorti)["decision"], "deny", panne)
