@@ -1531,7 +1531,9 @@ def _main(entree):
             signaux.append(lp)
     if evenement == "SessionStart" and charge.get("source") != "compact":
         import surveillance
-        alerte_surv = surveillance.au_demarrage(ancre, charge.get("session_id") or "")
+        alerte_surv = surveillance.au_demarrage(
+            ancre, charge.get("session_id") or "", charge.get("source") or ""
+        )
         if alerte_surv is not None:
             signaux.append(alerte_surv)
     if evenement == "SessionStart" and charge.get("source") not in ("compact", "resume"):

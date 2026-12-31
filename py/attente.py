@@ -1999,6 +1999,8 @@ def main(entree):
             en_clair = questions_en_clair(dernier_message(data))
             if en_clair:
                 sortie(2, MSG_B19.format(en_clair[0]), "B19-boutons", str(len(en_clair)))
+        import surveillance as _surv
+        _surv.nettoie_terminees(memoire.depart_defaut(), data.get("transcript_path"))
         import attente_passive
         _ap = attente_passive.garde(
             memoire.depart_defaut(),

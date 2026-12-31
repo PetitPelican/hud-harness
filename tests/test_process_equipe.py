@@ -1,11 +1,10 @@
 # -*- coding: utf-8 -*-
 """Essais des 5 gardes de process d'équipe (N° 6, N° 5, N° 1, N° 13, N° 4).
 
-Chaque garde est éprouvée dans les deux sens :
+Chaque garde est éprouvée sur les cas réels relevés en contre-expertise :
   · MORD sur le défaut réel ;
   · SE TAIT sur le témoin sain et sur les agents où elle n'est pas activée.
 """
-import io
 import json
 import os
 import subprocess
@@ -55,17 +54,17 @@ def _creer_equipe(tmp, regles_entete, priorites_md=None):
     return os.path.join(tmp, "agents", "alpha"), os.path.join(tmp, "agents", "beta")
 
 
-def _juge_pr(cmd, cwd, lit_pr=None, lit_date_label=None, lit_ouvertes=None):
+def _juge_pr(cmd, cwd, lit_pr=None, lit_commits=None, lit_ouvertes=None):
     return demande_pr.juge(
         {"tool_name": "Bash", "tool_input": {"command": cmd}, "cwd": cwd},
         lit_pr=lit_pr,
-        lit_date_label=lit_date_label,
+        lit_commits=lit_commits,
         lit_ouvertes=lit_ouvertes,
     )
 
 
 class TestDemandePr(unittest.TestCase):
-    """N° 6 (brouillon + label relu par commit) et N° 5 (plafond par préfixe)."""
+    """N° 6 (brouillon + SHA relu en commentaire + 2 parents) et N° 5 (plafond par préfixe)."""
 
     def setUp(self):
         self._env_backup = {
@@ -89,82 +88,88 @@ class TestDemandePr(unittest.TestCase):
                 tmp,
                 "pr-brouillon: oui\npr-brouillon-agents: alpha\npr-label-relu: relu-qa\npr-relecteur: QA",
             )
-            # Alpha : mord sans --draft
             r = _juge_pr("gh pr create --base dev --title 'Test'", alpha)
             self.assertIsNotNone(r)
-            self.assertIn("--draft", r)
-            # Alpha : se tait avec --draft
+            self.assertEqual(r[0], "deny")
+            self.assertIn("--draft", r[1])
             self.assertIsNone(_juge_pr("gh pr create --draft --base dev --title 'Test'", alpha))
             self.assertIsNone(_juge_pr("gh pr create -d --base dev", alpha))
-            # Beta (non activé) : se tait même sans --draft
+            # Beta (non activé) : se tait
             self.assertIsNone(_juge_pr("gh pr create --base dev --title 'Test'", beta))
 
-    def test_n6_ready_label_et_invalidation_commit_vs_merge_dev(self):
+    def test_n6_ready_lie_au_sha_refuse_commit_antidate_et_accepte_merge_2_parents(self):
         with tempfile.TemporaryDirectory() as tmp:
             alpha, _ = _creer_equipe(
                 tmp,
                 "pr-brouillon: oui\npr-brouillon-agents: alpha\npr-label-relu: relu-qa\npr-relecteur: QA",
             )
+            sha1 = "a" * 40
+            sha2 = "b" * 40
+            sha3 = "c" * 40
+
+            # 1. Sans étiquette -> deny
             pr_sans_label = {
-                "number": 42,
-                "headRefName": "alpha/ecran",
-                "baseRefName": "dev",
-                "labels": [],
-                "commits": [{"oid": "aaa11111", "committedDate": "2026-12-31T10:00:00Z", "messageHeadline": "feat: ecran"}],
+                "number": 42, "headRefName": "alpha/ecran", "baseRefName": "dev",
+                "headRefOid": sha1, "labels": [], "comments": [],
             }
             r = _juge_pr("gh pr ready 42", alpha, lit_pr=lambda *_: pr_sans_label)
-            self.assertIsNotNone(r)
-            self.assertIn("relu-qa", r)
-            self.assertIn("QA", r)  # mentionne la sortie de secours si relecteur muet
+            self.assertEqual(r[0], "deny")
+            self.assertIn("relu-qa", r[1])
 
-            # Avec label posé à 11:00, dernier commit à 10:00 -> passe
-            pr_ok = dict(pr_sans_label, labels=[{"name": "relu-qa"}])
+            # 2. Étiquette seule sans commentaire SHA -> deny
+            pr_sans_sha = dict(pr_sans_label, labels=[{"name": "relu-qa"}])
+            r = _juge_pr("gh pr ready 42", alpha, lit_pr=lambda *_: pr_sans_sha)
+            self.assertEqual(r[0], "deny")
+            self.assertIn("commentaire", r[1])
+
+            # 3. Étiquette + commentaire SHA == headRefOid -> passe
+            pr_ok = dict(pr_sans_sha, comments=[{"body": "relu-qa " + sha1}])
+            self.assertIsNone(_juge_pr("gh pr ready 42", alpha, lit_pr=lambda *_: pr_ok))
+
+            # 4. Commit fait AVANT l'étiquette mais poussé APRÈS (headRefOid != sha1) -> deny
+            pr_antidate = dict(pr_ok, headRefOid=sha2)
+            commits_antidate = [
+                {"sha": sha1, "parents": [{"sha": "0" * 40}], "commit": {"message": "feat: ecran"}},
+                {"sha": sha2, "parents": [{"sha": sha1}], "commit": {"message": "Merge branch 'dev' into alpha/ecran"}},
+            ]
+            # Même avec un titre falsifié "Merge branch 'dev'", 1 seul parent -> DENY !
+            r = _juge_pr("gh pr ready 42", alpha, lit_pr=lambda *_: pr_antidate, lit_commits=lambda *_: commits_antidate)
+            self.assertEqual(r[0], "deny")
+            self.assertIn("2 parents", r[1])
+
+            # 5. Vraie réunion de `dev` (2 parents) après sha1 -> PASSE
+            pr_merge_ok = dict(pr_ok, headRefOid=sha3)
+            commits_merge_ok = [
+                {"sha": sha1, "parents": [{"sha": "0" * 40}], "commit": {"message": "feat: ecran"}},
+                {"sha": sha3, "parents": [{"sha": sha1}, {"sha": "d" * 40}], "commit": {"message": "Merge branch 'dev' into alpha/ecran"}},
+            ]
             self.assertIsNone(_juge_pr(
                 "gh pr ready 42", alpha,
-                lit_pr=lambda *_: pr_ok,
-                lit_date_label=lambda *_: "2026-12-31T11:00:00Z",
+                lit_pr=lambda *_: pr_merge_ok,
+                lit_commits=lambda *_: commits_merge_ok,
             ))
 
-            # Nouveau commit de code à 12:00 après label 11:00 -> refus
-            pr_invalide = dict(pr_ok, commits=[
-                {"oid": "aaa11111", "committedDate": "2026-12-31T10:00:00Z", "messageHeadline": "feat: ecran"},
-                {"oid": "bbb22222", "committedDate": "2026-12-31T12:00:00Z", "messageHeadline": "fix: retouche"},
-            ])
-            r = _juge_pr(
-                "gh pr ready 42", alpha,
-                lit_pr=lambda *_: pr_invalide,
-                lit_date_label=lambda *_: "2026-12-31T11:00:00Z",
-            )
-            self.assertIsNotNone(r)
-            self.assertIn("bbb22222", r)
-
-            # Simple réunion de `dev` après label 11:00 -> passe
-            pr_merge_dev = dict(pr_ok, commits=[
-                {"oid": "aaa11111", "committedDate": "2026-12-31T10:00:00Z", "messageHeadline": "feat: ecran"},
-                {"oid": "ccc33333", "committedDate": "2026-12-31T12:00:00Z", "messageHeadline": "Merge branch 'dev' into alpha/ecran"},
-            ])
-            self.assertIsNone(_juge_pr(
-                "gh pr ready 42", alpha,
-                lit_pr=lambda *_: pr_merge_dev,
-                lit_date_label=lambda *_: "2026-12-31T11:00:00Z",
-            ))
-
-    def test_n6_fail_open_si_github_muet(self):
+    def test_n6_fail_open_avec_avertissement_visible_si_github_muet(self):
+        import io
         os.environ["HARNAIS_PR_BROUILLON"] = "1"
         os.environ["HARNAIS_PR_LABEL_RELU"] = "relu-qa"
-        self.assertIsNone(_juge_pr("gh pr ready 99", "/tmp", lit_pr=lambda *_: None))
+        r = _juge_pr("gh pr ready 99", "/tmp", lit_pr=lambda *_: None)
+        self.assertIsNotNone(r)
+        self.assertEqual(r[0], "warn")
+        self.assertIn("non vérifiés", r[1])
+        # Vérifie que main() émet `additionalContext` SANS `permissionDecision: allow`
+        buf = io.StringIO()
+        with mock.patch.object(demande_pr, "juge", return_value=("warn", "avertissement test")), \
+             mock.patch.object(sys, "stdout", buf):
+            demande_pr.main(_charge_bash("gh pr ready 99"))
+        out = json.loads(buf.getvalue())["hookSpecificOutput"]
+        self.assertEqual(out["additionalContext"], "avertissement test")
+        self.assertNotIn("permissionDecision", out)
 
     def test_n5_plafond_par_prefixe_exclut_brouillons_journal_jetable_et_autres_prefixes(self):
         os.environ["HARNAIS_PR_MAX"] = "2"
         os.environ["HARNAIS_PR_EXCLUS"] = "*/journal,jetable/*"
-        cible = {
-            "number": 50,
-            "headRefName": "io/nouveau",
-            "baseRefName": "dev",
-            "labels": [],
-            "commits": [],
-        }
-        # 1 prête io/ + 1 brouillon io/ + 1 io/journal + 1 jetable/x + 2 prêtes po/ -> seulement 1 comptée -> PASSE
+        cible = {"number": 50, "headRefName": "io/nouveau", "baseRefName": "dev", "headRefOid": "a" * 40, "labels": [], "comments": []}
         ouvertes_ok = [
             {"number": 41, "headRefName": "io/lot-a", "isDraft": False},
             {"number": 42, "headRefName": "io/lot-b", "isDraft": True},
@@ -173,24 +178,15 @@ class TestDemandePr(unittest.TestCase):
             {"number": 45, "headRefName": "po/autre-1", "isDraft": False},
             {"number": 46, "headRefName": "po/autre-2", "isDraft": False},
         ]
-        self.assertIsNone(_juge_pr(
-            "gh pr ready 50", "/tmp",
-            lit_pr=lambda *_: cible,
-            lit_ouvertes=lambda *_: ouvertes_ok,
-        ))
+        self.assertIsNone(_juge_pr("gh pr ready 50", "/tmp", lit_pr=lambda *_: cible, lit_ouvertes=lambda *_: ouvertes_ok))
 
-        # 2 prêtes io/ -> REFUSE en citant #41 et #47
         ouvertes_ko = ouvertes_ok + [{"number": 47, "headRefName": "io/lot-c", "isDraft": False}]
-        r = _juge_pr(
-            "gh pr ready 50", "/tmp",
-            lit_pr=lambda *_: cible,
-            lit_ouvertes=lambda *_: ouvertes_ko,
-        )
-        self.assertIsNotNone(r)
-        self.assertIn("#41", r)
-        self.assertIn("#47", r)
-        self.assertNotIn("#42", r)
-        self.assertNotIn("#45", r)
+        r = _juge_pr("gh pr ready 50", "/tmp", lit_pr=lambda *_: cible, lit_ouvertes=lambda *_: ouvertes_ko)
+        self.assertEqual(r[0], "deny")
+        self.assertIn("#41", r[1])
+        self.assertIn("#47", r[1])
+        self.assertNotIn("#42", r[1])
+        self.assertNotIn("#45", r[1])
 
     def test_branchement_garde_commande(self):
         os.environ["HARNAIS_PR_BROUILLON"] = "1"
@@ -202,104 +198,161 @@ class TestDemandePr(unittest.TestCase):
 
 
 class TestAttentePassive(unittest.TestCase):
-    """N° 1 : renvoi sur attente passive réelle + témoins des deux sens."""
+    """N° 1 : M1 (tool_result ne coupe pas le tour) et M2 (vraies phrases OPS/PO/IO)."""
 
     def setUp(self):
         self._bak = os.environ.pop("HARNAIS_ATTENTE_PASSIVE", None)
+        self._bak_s = os.environ.pop("HARNAIS_SURVEILLANCE", None)
 
     def tearDown(self):
-        if self._bak is not None:
-            os.environ["HARNAIS_ATTENTE_PASSIVE"] = self._bak
-        else:
-            os.environ.pop("HARNAIS_ATTENTE_PASSIVE", None)
+        for k, v in (("HARNAIS_ATTENTE_PASSIVE", self._bak), ("HARNAIS_SURVEILLANCE", self._bak_s)):
+            if v is not None:
+                os.environ[k] = v
+            else:
+                os.environ.pop(k, None)
 
-    def test_mord_sur_attente_passive_avec_tache_libre(self):
+    def test_m2_mord_sur_vraies_phrases_ops_po_io(self):
         os.environ["HARNAIS_ATTENTE_PASSIVE"] = "1"
-        todo = "- [>] 1. Attendre CI PR #12\n- [ ] Corriger la mise en page du profil\n"
-        for msg in (
-            "Les contrôles CI tournent sur la PR #12, je reviens dès que c'est vert.",
-            "J'attends le retour de la CI avant d'enchaîner.",
-            "Build en cours, on enchaîne une fois terminé.",
-        ):
+        todo = "- [>] 1. Attendre CI\n- [ ] Corriger la mise en page du profil\n"
+        vraies_attentes = (
+            "Contrôles de la branche en cours.",
+            "La branche des droits est envoyée ; ses contrôles GitHub tournent (environ 20 à 30 minutes), puis je fusionne au vert.",
+            "La demande 116 attend ses contrôles GitHub.",
+            "La 134 et la 130 attendent encore la file des contrôles GitHub ; je fusionnerai au vert.",
+            "Le lot de vitesse est envoyé et attend la relecture de QA. Deux demandes attendent encore leur dernier contrôle.",
+            "Je la rejoue après la vérification en cours. Rien ne t'attend.",
+        )
+        for msg in vraies_attentes:
             r = attente_passive.garde("/tmp", msg, todo)
             self.assertIsNotNone(r, "Devait mordre sur : %s" % msg)
-            self.assertIn("Corriger la mise en page du profil", r)
 
-    def test_se_tait_si_taches_gelees_bloquees_ou_user(self):
-        os.environ["HARNAIS_ATTENTE_PASSIVE"] = "1"
-        todo = (
-            "- [ ] @user Valider le choix ?\n"
-            "- [ ] Tâche gelée en attente de QA\n"
-            "- [ ] Déploiement après la fusion de dev\n"
-            "- [ ] Vérifier le site ?constat\n"
-        )
-        msg = "Les contrôles CI tournent, je reviens dès que c'est vert."
-        self.assertIsNone(attente_passive.garde("/tmp", msg, todo))
-
-    def test_se_tait_si_monitor_ou_fond_dans_tour_ou_boutons(self):
+    def test_m1_travail_de_fond_traverse_les_tool_result_claude(self):
         os.environ["HARNAIS_ATTENTE_PASSIVE"] = "1"
         todo = "- [ ] Tâche libre faisable tout de suite\n"
-        msg = "J'attends le retour de la CI."
-        # Boutons posés -> se tait
-        self.assertIsNone(attente_passive.garde("/tmp", msg, todo, boutons_poses=True))
-        # Monitor lancé dans le tour courant -> se tait
+        msg = "La demande 116 attend ses contrôles GitHub."
+        # Transcript réaliste Claude : user -> assistant(Monitor) -> user(tool_result) -> assistant(end_turn)
         with tempfile.NamedTemporaryFile("w", suffix=".jsonl", delete=False, encoding="utf-8") as f:
-            f.write(json.dumps({"type": "user", "message": {"content": "lance"}}) + "\n")
+            f.write(json.dumps({"type": "user", "message": {"content": "vérifie la PR 116"}}) + "\n")
             f.write(json.dumps({
                 "type": "assistant",
-                "message": {"content": [{"type": "tool_use", "name": "Monitor", "input": {"command": "gh pr checks"}}]},
+                "message": {"content": [{"type": "tool_use", "name": "Monitor", "input": {"command": "gh pr checks 116"}}]},
+            }) + "\n")
+            f.write(json.dumps({
+                "type": "user",
+                "message": {"content": [{"type": "tool_result", "tool_use_id": "tu_1", "content": "started"}]},
+            }) + "\n")
+            f.write(json.dumps({
+                "type": "assistant",
+                "message": {"content": [{"type": "text", "text": msg}], "stop_reason": "end_turn"},
             }) + "\n")
             tp = f.name
         try:
+            self.assertTrue(attente_passive.travail_de_fond_dans_tour(tp))
             self.assertIsNone(attente_passive.garde("/tmp", msg, todo, transcript_path=tp))
         finally:
             os.remove(tp)
 
-    def test_se_tait_sur_fin_de_tour_normale_ou_agent_inactif(self):
-        todo = "- [ ] Tâche libre suivante\n"
-        # Inactif -> se tait même sur attente passive
-        self.assertIsNone(attente_passive.garde("/tmp", "J'attends la CI.", todo))
-        # Actif mais message normal -> se tait
+    def test_se_tait_sur_fin_normale_et_taches_non_libres(self):
         os.environ["HARNAIS_ATTENTE_PASSIVE"] = "1"
-        self.assertIsNone(attente_passive.garde("/tmp", "C'est corrigé et vérifié, 12/12 verts.", todo))
+        todo_bloque = (
+            "- [ ] @user Valider ?\n"
+            "- [ ] Essais Android, quand le lot 1.12 a fini.\n"
+            "- [ ] M2, aucun iPhone sur PROD avant les migrations\n"
+            "- [ ] 3.15 — avec O3.3 (OPS)\n"
+        )
+        self.assertIsNone(attente_passive.garde("/tmp", "La demande 116 attend ses contrôles GitHub.", todo_bloque))
+        self.assertIsNone(attente_passive.garde("/tmp", "C'est corrigé et vérifié, 12/12 verts.", "- [ ] Tâche libre\n"))
 
 
 class TestSurveillance(unittest.TestCase):
-    """N° 13 : détection d'une surveillance interrompue par une relance."""
+    """N° 13 : M3 (interrupteur par agent, même session_id sur resume, multi, effacement fin normale)."""
 
-    def test_monitor_et_watch_enregistres_puis_signales_a_la_relance(self):
+    def setUp(self):
+        self._bak = os.environ.pop("HARNAIS_SURVEILLANCE", None)
+        self._bak_dir = os.environ.pop("CLAUDE_PROJECT_DIR", None)
+
+    def tearDown(self):
+        for k, v in (("HARNAIS_SURVEILLANCE", self._bak), ("CLAUDE_PROJECT_DIR", self._bak_dir)):
+            if v is not None:
+                os.environ[k] = v
+            else:
+                os.environ.pop(k, None)
+
+    def test_m3_interrupteur_par_agent_et_resume_meme_session_id(self):
         with tempfile.TemporaryDirectory() as tmp:
+            alpha, beta = _creer_equipe(tmp, "surveillance: oui\nsurveillance-agents: alpha")
+            with mock.patch.object(surveillance.socle, "socle", return_value=tmp):
+                # Beta (non activé) -> totalement silencieux
+                surveillance.apres_outil(json.dumps({
+                    "tool_name": "Monitor", "tool_use_id": "m0",
+                    "tool_input": {"command": "gh run watch 1"}, "cwd": beta, "session_id": "S0",
+                }))
+                self.assertIsNone(surveillance.au_demarrage(beta, "S0", source="resume"))
+
+                # Alpha (activé) : deux surveillances simultanées
+                surveillance.apres_outil(json.dumps({
+                    "tool_name": "Monitor", "tool_use_id": "m1",
+                    "tool_input": {"command": "gh run watch 10"}, "cwd": alpha, "session_id": "AAA",
+                }))
+                surveillance.apres_outil(json.dumps({
+                    "tool_name": "Bash", "tool_use_id": "m2",
+                    "tool_input": {"command": "gh pr checks 20 --watch", "run_in_background": True},
+                    "cwd": alpha, "session_id": "AAA",
+                }))
+                # Compact -> se tait (le même processus continue)
+                self.assertIsNone(surveillance.au_demarrage(alpha, "AAA", source="compact"))
+                # Reprise HUD avec le MÊME session_id -> ALERTE sur les 2 surveillances !
+                alerte = surveillance.au_demarrage(alpha, "AAA", source="resume")
+                self.assertIsNotNone(alerte)
+                self.assertIn("2 surveillances", alerte)
+                self.assertIn("gh run watch 10", alerte)
+                self.assertIn("gh pr checks 20 --watch", alerte)
+                # Nettoyé ensuite -> se tait
+                self.assertIsNone(surveillance.au_demarrage(alpha, "AAA", source="resume"))
+
+    def test_m3_commande_synchrone_non_enregistree_et_fin_normale_effacee(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            os.environ["HARNAIS_SURVEILLANCE"] = "1"
             ancre = os.path.join(tmp, "agents", "alpha")
             os.makedirs(ancre, exist_ok=True)
             with mock.patch.object(surveillance.socle, "socle", return_value=tmp):
-                # 1. Monitor enregistré
-                entree_mon = json.dumps({
-                    "tool_name": "Monitor",
-                    "tool_input": {"command": "gh pr checks 42"},
-                    "cwd": ancre,
-                    "session_id": "sess-1",
-                })
-                surveillance.apres_outil(entree_mon)
-                # Même session -> se tait
-                self.assertIsNone(surveillance.au_demarrage(ancre, "sess-1"))
-                # Nouvelle session -> mord et nettoie
-                alerte = surveillance.au_demarrage(ancre, "sess-2")
-                self.assertIsNotNone(alerte)
-                self.assertIn("gh pr checks 42", alerte)
-                # Second appel -> nettoyé, se tait
-                self.assertIsNone(surveillance.au_demarrage(ancre, "sess-3"))
+                # Commande synchrone (--watch sans run_in_background) -> déjà finie à PostToolUse
+                surveillance.apres_outil(json.dumps({
+                    "tool_name": "Bash", "tool_use_id": "sync1",
+                    "tool_input": {"command": "gh pr checks 5 --watch"}, "cwd": ancre, "session_id": "S1",
+                }))
+                self.assertIsNone(surveillance.au_demarrage(ancre, "S2", source="startup"))
 
-                # 2. Commande de fond CI enregistrée aussi
-                entree_bg = json.dumps({
-                    "tool_name": "Bash",
-                    "tool_input": {"command": "gh pr checks 77 --watch", "run_in_background": True},
-                    "cwd": ancre,
-                    "session_id": "sess-3",
-                })
-                surveillance.apres_outil(entree_bg)
-                alerte2 = surveillance.au_demarrage(ancre, "sess-4")
-                self.assertIsNotNone(alerte2)
-                self.assertIn("gh pr checks 77 --watch", alerte2)
+                # Surveillance de fond qui se termine normalement (uniquement son <tool-use-id>)
+                surveillance.apres_outil(json.dumps({
+                    "tool_name": "Monitor", "tool_use_id": "toolu_bg1",
+                    "tool_input": {"command": "gh run watch 99"}, "cwd": ancre, "session_id": "S1",
+                }))
+                surveillance.apres_outil(json.dumps({
+                    "tool_name": "Monitor", "tool_use_id": "toolu_bg2",
+                    "tool_input": {"command": "gh run watch 100"}, "cwd": ancre, "session_id": "S1",
+                }))
+                tp = os.path.join(tmp, "t.jsonl")
+                # 1. Vieille notification (toolu_old) ne vide AUCUNE des deux nouvelles
+                with open(tp, "w", encoding="utf-8") as f:
+                    f.write("<task-notification><tool-use-id>toolu_old</tool-use-id></task-notification>\n")
+                surveillance.nettoie_terminees(ancre, tp)
+                self.assertEqual(len(surveillance._lit_liste(surveillance._fichier(ancre))), 2)
+
+                # 2. Fin de toolu_bg1 uniquement -> toolu_bg2 reste vivante !
+                with open(tp, "a", encoding="utf-8") as f:
+                    f.write("<task-notification><tool-use-id>toolu_bg1</tool-use-id></task-notification>\n")
+                surveillance.nettoie_terminees(ancre, tp)
+                restantes = surveillance._lit_liste(surveillance._fichier(ancre))
+                self.assertEqual(len(restantes), 1)
+                self.assertEqual(restantes[0]["cle"], "toolu_bg2")
+
+                # 3. TaskStop ciblé sur toolu_bg2 -> vide proprement, plus d'alerte
+                surveillance.apres_outil(json.dumps({
+                    "tool_name": "TaskStop",
+                    "tool_input": {"task_id": "toolu_bg2"}, "cwd": ancre, "session_id": "S1",
+                }))
+                self.assertIsNone(surveillance.au_demarrage(ancre, "S2", source="startup"))
 
 
 class TestPriorites(unittest.TestCase):
@@ -309,15 +362,11 @@ class TestPriorites(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             prio_active = "## alpha\n1. [>] Finaliser connexion OAuth\n2. [ ] Refaire les icones accueil\n"
             alpha, _ = _creer_equipe(tmp, "pr-brouillon: non", priorites_md=prio_active)
-            # Briefing récite #1
             self.assertEqual(priorites.ligne_briefing(alpha), "priorite: #1 Finaliser connexion OAuth")
-            # Travaille sur #1 -> se tait
             self.assertIsNone(priorites.garde_stop(alpha, "- [>] Finaliser connexion OAuth", "Avancement fait."))
-            # Dérive sur #2 alors que #1 n'est pas en attente -> mord
             r = priorites.garde_stop(alpha, "- [>] Refaire les icones accueil", "J'ai refait les icones.")
             self.assertIsNotNone(r)
             self.assertIn("priorité #2", r)
-            # Si #1 est marqué en attente `[~]` -> AUCUN renvoi (cohérent avec N° 1)
             prio_att = "## alpha\n1. [~] Finaliser connexion OAuth (en attente CI)\n2. [ ] Refaire les icones accueil\n"
             with open(os.path.join(tmp, "fact", "priorites.md"), "w", encoding="utf-8") as f:
                 f.write(prio_att)

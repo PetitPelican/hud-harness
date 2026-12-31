@@ -127,7 +127,7 @@
             "timeout": 20
           }
         ],
-        "matcher": "Bash|PowerShell|Monitor"
+        "matcher": "Bash|PowerShell|Monitor|TaskStop"
       },
       {
         "hooks": [
