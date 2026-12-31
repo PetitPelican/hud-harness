@@ -3,6 +3,11 @@
 Ce qui change pour qui utilise le paquet. Un changement qui casse un usage existant est
 marqué **à savoir**.
 
+## 1.6.1
+
+- **La garde des secrets juge enfin tous les fichiers de sa liste.** Un tri rapide, avant elle, ne laissait juger que quelques noms : `cat cle.pem`, `id_rsa`, `.npmrc`, `credentials.json`… passaient, comme `grep -r` et `rg` en 1.6.0. Le tri est supprimé. **À savoir** : lire ces fichiers, permis par erreur jusqu'ici, est maintenant refusé.
+- Essais : chaque nom de la liste passe par le vrai crochet ; un échec chez GitHub se lit sans compte.
+
 ## 1.6.0
 
 - **Une recherche large ne montre plus un secret.** Chercher dans tout un dossier (outil de recherche, `grep -r`, `rg`, `git grep`) affichait aussi les lignes d'un fichier de secrets que Git n'ignore pas. La recherche est refusée si, et seulement si, elle en montrerait une ; le refus donne le fichier à exclure. Un filtre `*.json` n'est plus refusé d'office.

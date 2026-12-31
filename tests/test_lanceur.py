@@ -51,6 +51,23 @@ class RelaisDeWindows(unittest.TestCase):
             if vrai and vrai != "/usr/bin/python3":
                 self.skipTest("un vrai %s est à côté de sh : %s" % (nom, vrai))
 
+        self.lanceur = self.sans_les_pythons_du_mac()
+
+    def sans_les_pythons_du_mac(self):
+        """Une copie du lanceur où les emplacements fixes de macOS n'existent pas,
+        comme sur le Windows que ces essais imitent. Sur un vrai Mac, le lanceur y
+        trouve Python, à raison, et l'essai ne disait plus rien du relais."""
+        with open(LANCEUR, encoding="utf-8", newline="") as f:
+            t = f.read()
+        for fixe in ("/opt/homebrew/bin/", "/usr/local/bin/", "/Library/Frameworks/"):
+            self.assertIn(fixe, t, "emplacement retiré du lanceur : revoir cet essai")
+            t = t.replace(fixe, "/nulle-part" + fixe)
+        copie = os.path.join(self.h, "paquet", "bin", "harnais")
+        os.makedirs(os.path.dirname(copie))
+        with open(copie, "w", encoding="utf-8", newline="") as f:
+            f.write(t)
+        return copie
+
     def pose(self, *versions):
         for v in versions:
             faux(os.path.join(self.local, "Python", "pythoncore-%s-64" % v, "python.exe"), "REEL-" + v)
@@ -60,7 +77,7 @@ class RelaisDeWindows(unittest.TestCase):
              if k not in ("HARNAIS_PYTHON", "LOCALAPPDATA", "CLAUDE_PLUGIN_DATA", "PLUGIN_ROOT")}
         e.update(PATH=self.chemin, HOME=self.h, USERPROFILE=self.h)
         e.update(env)
-        o = subprocess.run(["sh", LANCEUR, "versions"], env=e, stdin=subprocess.DEVNULL,
+        o = subprocess.run(["sh", self.lanceur, "versions"], env=e, stdin=subprocess.DEVNULL,
                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=60)
         return o.stdout.decode("utf-8", "replace").strip(), o
 

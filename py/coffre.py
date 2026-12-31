@@ -663,11 +663,8 @@ def main(entree):
     # garde des commandes qui la joue, en propre ; ici, les lectures et recherches.
     if coffre_app.main(entree, outils=("Read", "Grep")):
         return
-    bas = entree.lower()
-    # Une recherche large ne nomme aucun secret : elle se juge toujours.
-    if '"grep"' not in bas and not any(m in bas for m in ("doppler", "supabase", "gh", "security", "stripe", "vercel",
-                                  "env", "mcp.json", "secret", "printenv", "opencode")):
-        return
+    # Pas de tri sur des mots avant de juger : il oubliait ce que la liste avait gagné
+    # depuis (`cat cle.pem`, `id_rsa`, `credentials.json` passaient — mesuré le 31/12/2026).
     import json
     try:
         d = json.loads(entree)

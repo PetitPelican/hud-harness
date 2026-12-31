@@ -33,12 +33,24 @@ class Base(unittest.TestCase):
         with open(f, "w", encoding="utf-8") as h:
             h.write(texte)
 
+    def crochet(self, outil, ti):
+        """Par le vrai crochet, jamais le jugement seul : la 1.6.0 jugeait bien et
+        n'était pas appelée."""
+        charge = json.dumps({"hook_event_name": "PreToolUse", "tool_name": outil, "cwd": self.d,
+                             "tool_input": ti})
+        s = io.StringIO()
+        with redirect_stdout(s):
+            coffre.main(charge)
+        if not s.getvalue():
+            return None
+        return json.loads(s.getvalue())["hookSpecificOutput"]["permissionDecisionReason"]
+
     def outil(self, **ti):
         ti.setdefault("output_mode", "content")
-        return coffre.juge({"tool_name": "Grep", "cwd": self.d, "tool_input": ti})
+        return self.crochet("Grep", ti)
 
     def cmd(self, c):
-        return coffre.affiche_un_secret(c, self.d)
+        return self.crochet("Bash", {"command": c})
 
 
 class Outil(Base):
@@ -64,14 +76,6 @@ class Outil(Base):
         self.pose(".gitignore", "conf/\n")
         self.assertIsNone(self.outil(pattern="banane"))
 
-    def test_par_le_crochet_sans_un_mot_de_secret_dans_la_charge(self):
-        # Le tri rapide du crochet laissait passer une charge qui ne nomme rien.
-        s = io.StringIO()
-        with redirect_stdout(s):
-            coffre.main(json.dumps({"tool_name": "Grep", "cwd": self.d, "tool_input": {
-                "pattern": "banane", "output_mode": "content"}}))
-        self.assertEqual(json.loads(s.getvalue())["hookSpecificOutput"]["permissionDecision"], "deny")
-
     def test_un_grand_dossier_ne_retient_pas_l_agent(self):
         for i in range(60):
             for j in range(20):
@@ -79,6 +83,30 @@ class Outil(Base):
         t = time.monotonic()
         self.assertIsNone(self.outil(pattern="absent"))
         self.assertLess(time.monotonic() - t, recherche.DUREE + 2)
+
+
+class ToutLeCoffre(Base):
+    """Chaque nom de la liste, par le crochet, commande et lecture."""
+
+    def test_aucun_nom_protege_n_echappe_au_crochet(self):
+        noms = sorted(coffre.NOMS_SECRETS) + ["x" + s for s in coffre.SUFFIXES_SECRETS] + [
+            ".env", ".env.local", "id_rsa", "id_ed25519", NOM, ".aws/credentials", ".ssh/cle",
+            ".service/token", "opencode/opencode.db"]
+        for n in noms:
+            self.assertIsNotNone(self.crochet("Read", {"file_path": n}), n)
+            self.assertIsNotNone(self.cmd("cat " + n), n)
+        for n in ("a.txt", ".env.example", "id_rsa.pub", "src/token.ts"):
+            self.assertIsNone(self.crochet("Read", {"file_path": n}), n)
+            self.assertIsNone(self.cmd("cat " + n), n)
+
+    def test_par_la_garde_des_commandes_dans_les_deux_shells(self):
+        import garde_commande
+        for outil, c in (("Bash", "grep -r banane ."), ("Bash", "cat cle.pem"),
+                         ("PowerShell", "Get-Content cle.pem"), ("PowerShell", "grep -r banane .")):
+            sorti, _ = garde_commande.juge(json.dumps({
+                "hook_event_name": "PreToolUse", "tool_name": outil, "cwd": self.d,
+                "tool_input": {"command": c}}))
+            self.assertIn("deny", sorti, (outil, c))
 
 
 class Commandes(Base):
