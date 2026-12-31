@@ -1999,6 +1999,20 @@ def main(entree):
             en_clair = questions_en_clair(dernier_message(data))
             if en_clair:
                 sortie(2, MSG_B19.format(en_clair[0]), "B19-boutons", str(len(en_clair)))
+        import attente_passive
+        _ap = attente_passive.garde(
+            memoire.depart_defaut(),
+            dernier_message(data),
+            lis(todo),
+            data.get("transcript_path"),
+            bool(data.get("boutons_poses")),
+        )
+        if _ap:
+            sortie(2, _ap, "B26-attente-passive", "1")
+        import priorites
+        _pr = priorites.garde_stop(memoire.depart_defaut(), lis(todo), dernier_message(data))
+        if _pr:
+            sortie(2, _pr, "B27-priorites", "1")
     # Un geste refusé par le mode auto, et un message qui n'en dit rien : une fois.
     import refus_auto
     refus = refus_auto.lis_et_consomme(ed, session)

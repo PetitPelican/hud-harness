@@ -1525,6 +1525,15 @@ def _main(entree):
         courrier = boite.releve(memoire.depart_defaut())
         if courrier is not None:
             signaux.append(courrier)
+        import priorites
+        lp = priorites.ligne_briefing(memoire.depart_defaut())
+        if lp is not None:
+            signaux.append(lp)
+    if evenement == "SessionStart" and charge.get("source") != "compact":
+        import surveillance
+        alerte_surv = surveillance.au_demarrage(ancre, charge.get("session_id") or "")
+        if alerte_surv is not None:
+            signaux.append(alerte_surv)
     if evenement == "SessionStart" and charge.get("source") not in ("compact", "resume"):
         import boite
         recap = boite.reprend(memoire.depart_defaut())

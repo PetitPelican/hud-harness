@@ -146,6 +146,8 @@ def main(entree):
     dit = file_hud.apres_outil(entree)
     if dit:
         print(dit)
+    import surveillance
+    surveillance.apres_outil(entree)
     # LE CHEMIN « RIEN À FAIRE », SANS IMPORT. La commande doit contenir
     # `commit` pour être un commit ; le texte JSON ne la déguise qu'avec une
     # échappation `\uXXXX`, que l'on envoie alors au chemin complet. Ce test de

@@ -58,6 +58,7 @@ TABLE = {
     "envoi":         ("envoi", "main", "stdin"),
     "rafale":        ("rafale", "main", "stdin"),
     "memoire-machine": ("memoire_machine", "main", "stdin"),
+    "demande-pr":    ("demande_pr", "main", "stdin"),
     "droits":        ("droits", "main", "stdin"),
     "carnet":        ("carnet", "main", "args"),
     "equipe-amorce": ("carnet", "amorce_cli", "code"),

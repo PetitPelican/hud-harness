@@ -127,7 +127,7 @@
             "timeout": 20
           }
         ],
-        "matcher": "Bash|PowerShell"
+        "matcher": "Bash|PowerShell|Monitor"
       },
       {
         "hooks": [
