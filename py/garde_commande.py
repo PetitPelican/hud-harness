@@ -57,7 +57,7 @@ import sys
 # (nom de la sous-commande, module) — l'ordre est celui de l'ancienne déclaration.
 GARDES = (("mind-guard", "mind_guard"), ("production", "production"), ("coffre-app", "coffre_app"),
           ("coffre", "coffre"), ("consignes", "consignes"), ("contournement", "contournement"),
-          ("rafale", "rafale"), ("envoi", "envoi"))
+          ("rafale", "rafale"), ("memoire-machine", "memoire_machine"), ("envoi", "envoi"))
 PAR_OUTIL = {"PowerShell": ("production", "coffre-app", "contournement", "rafale", "envoi")}
 DELAI_JUGEMENT = 20.0
 

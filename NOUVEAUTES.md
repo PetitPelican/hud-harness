@@ -3,6 +3,10 @@
 Ce qui change pour qui utilise le paquet. Un changement qui casse un usage existant est
 marqué **à savoir**.
 
+## 1.6.2
+
+- **Garde mémoire machine** : quand l'outil local `mac-memoire` est installé sur le poste, `garde-commande` demande que les commandes lourdes au premier plan (compilations mobiles/web, suites d'essais complètes, émulateur) passent par `mac-memoire lance`, et les démarrages de services en fond (simulateur, base locale, VM locale, `docker compose up -d`) par `mac-memoire prends --cle … --temoin …`. Silencieux sur les postes sans `mac-memoire`, sans jamais freiner les petites commandes.
+
 ## 1.6.1
 
 - **La garde des secrets juge enfin tous les fichiers de sa liste.** Un tri rapide, avant elle, ne laissait juger que quelques noms : `cat cle.pem`, `id_rsa`, `.npmrc`, `credentials.json`… passaient, comme `grep -r` et `rg` en 1.6.0. Le tri est supprimé. **À savoir** : lire ces fichiers, permis par erreur jusqu'ici, est maintenant refusé.

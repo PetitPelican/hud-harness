@@ -57,6 +57,7 @@ TABLE = {
     "accuse":        ("accuse", "main", "stdin"),
     "envoi":         ("envoi", "main", "stdin"),
     "rafale":        ("rafale", "main", "stdin"),
+    "memoire-machine": ("memoire_machine", "main", "stdin"),
     "droits":        ("droits", "main", "stdin"),
     "carnet":        ("carnet", "main", "args"),
     "equipe-amorce": ("carnet", "amorce_cli", "code"),
