@@ -215,6 +215,35 @@ aussi les consignes, la mémoire automatique et les droits refusés du projet, q
 ne lit pas seul. Ce qui n'a pas d'équivalent est dit à l'agent au début de session. Le
 détail est dans [`COMMENT-CA-MARCHE.md`](COMMENT-CA-MARCHE.md).
 
+## Sous OpenCode
+
+Le même paquet garde un agent OpenCode (mesuré sur la 2.6.7). Depuis le paquet :
+
+```
+python py/main.py opencode          # son état, sans rien écrire
+python py/main.py opencode --go     # poser, pour tous les agents OpenCode du compte
+python py/main.py opencode --retire --go
+```
+
+OpenCode charge un petit module (`opencode/harnais.ts`) qui passe chaque geste aux gardes
+du paquet : les mêmes que sous Claude Code, tirées de la même liste (`hooks/hooks.json`).
+Briefing à l'ouverture, refus avant un geste, sous-agents et outil de code compris, renvoi en
+fin de tour, refus écrits dans les réglages du projet. Les `CLAUDE.md` et les savoir-faire de
+`.claude/skills`, OpenCode les lit seul.
+
+La pose prend effet tout de suite sur un serveur OpenCode déjà ouvert, agents au travail compris.
+
+Ce qui diffère :
+
+- **Un module en panne laisse tout passer, sans un mot.** `opencode` (sans option) dit quand
+  le module s'est chargé pour la dernière fois ; « jamais » après une session veut dire que rien
+  n'est gardé.
+- **En mode `--auto`, un geste qui demande l'accord de l'humain est refusé** : OpenCode
+  l'accorderait sans personne.
+- En une commande `opencode run`, la session se ferme avant les gardes de fin de tour ; elles
+  jouent dans le terminal interactif et avec le serveur.
+- Pas mesuré : les outils d'un serveur MCP, macOS et Linux.
+
 ## Ce que contient le dépôt
 
 | | |

@@ -98,6 +98,8 @@ TABLE = {
     "ecart":         ("ecart", "main", "code"),
     "pbi":           ("pbi", "main", "code"),
     "antigravity-manifeste": ("antigravity", "ecrit", "code"),
+    "opencode":      ("opencode", "main", "code"),
+    "opencode-pont": ("opencode", "pont", "stdin"),
 }
 
 AIDE = """harnais — le socle agentique
@@ -161,6 +163,9 @@ POSER LE HARNAIS SUR UN PROJET — le seul geste à connaître pour démarrer :
                visuels, champs, où sert une mesure ; la connexion retrouvée (0.20.8)
   antigravity-manifeste  le manifeste natif d'Antigravity, tiré de celui de Claude Code
                à blanc par défaut · `--go` (0.20.0)
+  opencode     le harnais chez OpenCode : son état, et le témoin de son dernier chargement ·
+               `--go` le pose pour tous les agents OpenCode · `--retire --go` l'enlève
+  opencode-pont  réservé au module d'OpenCode : sa charge sur l'entrée, la réponse en JSON
   version      la version du paquet, et l'état du code qui l'a produite
   laissez-passer  « <le oui de l'humain> » — ouvre la Production à l'agent nommé,
                pour la durée réglée ; journalisé

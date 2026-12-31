@@ -101,7 +101,7 @@ def main(entree):
     if not isinstance(charge, dict):
         return 0
     moment = charge.get("hook_event_name")
-    if charge.get("hote") != "antigravity" or moment not in MOMENTS:
+    if charge.get("hote") not in ("antigravity", "opencode") or moment not in MOMENTS:
         return 0
     dossier = os.environ.get("CLAUDE_PROJECT_DIR") or charge.get("cwd") or os.getcwd()
     if not declares(dossier, moment, charge.get("tool_name") or ""):

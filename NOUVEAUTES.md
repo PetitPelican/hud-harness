@@ -3,6 +3,10 @@
 Ce qui change pour qui utilise le paquet. Un changement qui casse un usage existant est
 marqué **à savoir**.
 
+## 1.5.0
+
+- **Le harnais garde aussi les agents OpenCode** (`harnais opencode --go`) : les mêmes gardes que sous Claude Code, à l'ouverture, avant chaque geste et en fin de tour. **À savoir** : un module en panne ne se voit pas seul (`harnais opencode` le dit) ; en mode `--auto`, un geste qui demande l'accord est refusé.
+
 ## 1.4.4
 
 - **Garde des envois (`dev-oui: non`)** : un projet dont les règles (`fact/rules.md`) portent `dev-oui: non` ne demande plus le clic pour pousser ou fusionner vers `dev` ; `main`, toute branche de Production déclarée et toute cible illisible gardent le clic. Retirer la ligne le rétablit aussitôt.

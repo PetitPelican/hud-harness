@@ -37,6 +37,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 
 import socle
 import verrou
@@ -170,6 +171,31 @@ def pose_antigravity(code):
         return False
 
 
+def sous_opencode(entrees):
+    """Même règle pour OpenCode, qui tient lui aussi sa copie du paquet."""
+    import opencode
+    posee = opencode.posee()
+    try:
+        modele = max((e for e in entrees if isinstance(e, dict) and e.get("installPath")),
+                     key=lambda e: _cle(e.get("version")))
+    except (ValueError, TypeError):
+        return None
+    if not posee or _cle(posee) >= _cle(modele.get("version")) \
+            or not os.path.isfile(os.path.join(modele["installPath"], "py", "opencode.py")):
+        return None
+    return posee, str(modele["version"]), modele["installPath"]
+
+
+def pose_opencode(code):
+    """La nouvelle version se repose elle-même : ses fichiers, sa liste."""
+    try:
+        return subprocess.run([sys.executable, os.path.join(code, "py", "main.py"), "opencode", "--go"],
+                              stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                              timeout=120).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
 def main(args):
     f = registre()
     if "--go" not in args or not os.path.isfile(f):
@@ -193,6 +219,9 @@ def _aligne(args, f):
         return 1
     a_faire, dits = plan(entrees, cibles)
     agy = None if cibles else sous_antigravity(entrees)
+    oc = None if cibles else sous_opencode(entrees)
+    if oc:
+        print("%-60s %s -> %s" % ("(OpenCode : toutes les sessions)", oc[0], oc[1]))
     if agy:
         print("%-60s %s -> %s" % ("(Antigravity : toutes les sessions agy)", agy[0], agy[1]))
     for e, m in a_faire:
@@ -204,9 +233,13 @@ def _aligne(args, f):
         if not pose_antigravity(agy[2]):
             dits.append("Antigravity : la %s n'a pas pu être posée (`agy plugin install %s`)" % (agy[1], agy[2]))
             print("⚠ " + dits[-1])
-        if not a_faire:
-            return 0 if not dits else 1
-    if not a_faire and not agy:
+    if oc and go:
+        if not pose_opencode(oc[2]):
+            dits.append("OpenCode : la %s n'a pas pu être posée (`harnais opencode --go`)" % oc[1])
+            print("⚠ " + dits[-1])
+    if (agy or oc) and go and not a_faire:
+        return 0 if not dits else 1
+    if not a_faire and not agy and not oc:
         print("rien à aligner")
         return 0 if not dits else 1
     if not go:

@@ -330,7 +330,7 @@ def main(entree):
         d = json.loads(entree)
     except (ValueError, RecursionError):
         return
-    if not isinstance(d, dict) or d.get("hote") != "antigravity":
+    if not isinstance(d, dict) or d.get("hote") not in ("antigravity", "opencode"):
         return      # sous Claude Code, l'hôte applique lui-même ses réglages
     v = juge(d)
     if v is None:
