@@ -1763,6 +1763,9 @@ def main(entree):
     if todo is None or not os.path.exists(todo):
         sortie(0)                               # projet hors harnais
 
+    import report_plan
+    report_plan.synchronise(ici)
+
     # LE CHEMIN QU'ON NOMME EST CELUI QU'ON A RÉSOLU. Huit messages de ce module
     # écrivaient le chemin en dur, quelle que soit la forme du projet — alors que
     # le chemin était résolu plus haut et servait déjà à lire le fichier.
