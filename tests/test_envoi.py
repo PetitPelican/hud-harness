@@ -158,6 +158,54 @@ class Merge(unittest.TestCase):
     def test_abandon_passe(self):
         self.assertIsNone(envoi.a_envoyer("git merge --abort", "/p", sur("main")))
 
+
+class HeredocEtCopieCode(unittest.TestCase):
+    def test_heredoc_fichier_ou_commit_ne_declenche_pas(self):
+        cas_libres = [
+            "cat > scripts/fusion.sh << 'EOF'\n#!/bin/sh\ngh pr merge 150 --merge\ngit push origin main\nEOF\n",
+            "python3 - << 'EOF'\nwith open('scripts/fusion.sh', 'w') as f:\n    f.write('gh pr merge 150 --merge\\n')\nEOF\n",
+            "git commit -F - << 'EOF'\nfix: évite le blocage sur gh pr merge 150 et git push origin main\nEOF\n",
+        ]
+        for cmd in cas_libres:
+            self.assertIsNone(envoi.a_envoyer(cmd, "/p", sur("feat")), cmd)
+
+    def test_heredoc_shell_ou_commande_apres_heredoc_reste_garde(self):
+        self.assertIsNotNone(envoi.a_envoyer("bash << 'EOF'\ngit push origin main\nEOF\n", "/p", sur("feat")))
+        self.assertIsNotNone(envoi.a_envoyer("sh << EOF\ngh pr merge 150\nEOF\n", "/p", sur("feat"),
+                                             cible_pr=lambda d, p, r: "main"))
+        self.assertIsNotNone(envoi.a_envoyer("cat > a.txt << 'EOF'\nok\nEOF\ngit push origin main\n", "/p", sur("feat")))
+        # Heredoc non fermé : fail-safe, garde le clic
+        self.assertIsNotNone(envoi.a_envoyer("cat > a.txt << 'EOF'\ngit push origin main\n", "/p", sur("feat")))
+
+    def test_gh_pr_merge_sans_R_trouve_la_copie_de_code(self):
+        with tempfile.TemporaryDirectory() as td:
+            code = os.path.join(td, "code-site")
+            os.makedirs(os.path.join(code, ".git"), exist_ok=True)
+            vu = []
+
+            def faux_cible(gh, d, dem, dep):
+                vu.append(d)
+                return "dev" if os.path.samefile(d, code) else ""
+
+            orig = envoi._cible_pr_dans
+            envoi._cible_pr_dans = faux_cible
+            try:
+                self.assertEqual(envoi._cible_pr(td, "150", ""), "dev")
+                self.assertTrue(any(os.path.samefile(v, code) for v in vu))
+            finally:
+                envoi._cible_pr_dans = orig
+
+    def test_gh_pr_merge_cible_main_ou_illisible_reste_au_clic(self):
+        self.assertIsNotNone(envoi.a_envoyer("gh pr merge 150 --merge", "/p", sur("feat"),
+                                             principales={"main", "master"},
+                                             cible_pr=lambda d, p, r: "main"))
+        self.assertIsNotNone(envoi.a_envoyer("gh pr merge 150 --merge", "/p", sur("feat"),
+                                             principales={"main", "master"},
+                                             cible_pr=lambda d, p, r: ""))
+        self.assertIsNone(envoi.a_envoyer("gh pr merge 150 --merge", "/p", sur("feat"),
+                                          principales={"main", "master"},
+                                          cible_pr=lambda d, p, r: "dev"))
+
     def test_merge_base_n_est_pas_un_merge(self):
         self.assertIsNone(envoi.a_envoyer("git merge-base main feat", "/p", sur("main")))
 

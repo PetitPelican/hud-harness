@@ -126,11 +126,49 @@ def _amont(dossier):
     return amont.split("/", 1)[1] if "/" in amont else amont
 
 
-def _cible_pr(dossier, demande, depot):
-    """La branche qui reçoit la demande de fusion, lue sur GitHub, ou "" si elle ne se lit pas."""
+def _gh_bin():
+    """Chemin de `gh`, même quand le hook tourne avec un PATH réduit (sans /opt/homebrew/bin)."""
+    import shutil
+    found = shutil.which("gh")
+    if found:
+        return found
+    for cand in ("/opt/homebrew/bin/gh", "/usr/local/bin/gh", "/usr/bin/gh"):
+        if os.path.isfile(cand) and os.access(cand, os.X_OK):
+            return cand
+    return "gh"
+
+
+def _dossiers_code(dossier):
+    """Sous-dossiers directs de `dossier` qui sont des dépôts git (ex. `code/`, `code-site/`)."""
+    if not dossier or not os.path.isdir(dossier):
+        return []
+    out = []
+    try:
+        for nom in sorted(os.listdir(dossier)):
+            if nom.startswith("."):
+                continue
+            p = os.path.join(dossier, nom)
+            if os.path.isdir(p) and os.path.exists(os.path.join(p, ".git")):
+                out.append(p)
+    except OSError:
+        return []
+    return out
+
+
+def _origin_url(dossier):
     import subprocess
-    cmd = ["gh", "pr", "view"] + ([demande] if demande else []) + ["--json", "baseRefName",
-                                                                  "-q", ".baseRefName"]
+    try:
+        o = subprocess.run(["git", "-C", dossier, "config", "--get", "remote.origin.url"],
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=3)
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return o.stdout.decode("utf-8", "replace").strip() if o.returncode == 0 else ""
+
+
+def _cible_pr_dans(gh, dossier, demande, depot):
+    import subprocess
+    cmd = [gh, "pr", "view"] + ([demande] if demande else []) + ["--json", "baseRefName",
+                                                                 "-q", ".baseRefName"]
     if depot:
         cmd += ["-R", depot]
     try:
@@ -139,6 +177,23 @@ def _cible_pr(dossier, demande, depot):
     except (OSError, subprocess.SubprocessError):
         return ""
     return o.stdout.decode("utf-8", "replace").strip() if o.returncode == 0 else ""
+
+
+def _cible_pr(dossier, demande, depot):
+    """La branche qui reçoit la demande de fusion, lue sur GitHub, ou "" si elle ne se lit pas."""
+    gh = _gh_bin()
+    cible = _cible_pr_dans(gh, dossier, demande, depot)
+    if cible or depot:
+        return cible
+    # Dossier d'agent dont la copie de code est dans un sous-dossier (`code/`, `code-site/`…)
+    sous = _dossiers_code(dossier)
+    if not sous:
+        return ""
+    if len(sous) > 1:
+        urls = {_origin_url(s) for s in sous} - {""}
+        if len(urls) != 1:
+            return ""
+    return _cible_pr_dans(gh, sous[0], demande, depot)
 
 
 # options de `gh pr merge` qui portent une valeur dans le jeton suivant
@@ -306,9 +361,47 @@ def _deplie(args, liees):
     return jeux
 
 
+_HEREDOC_OUVRE = re.compile(r"(?<!<)<<(-?)\s*(['\"]?)([A-Za-z_][A-Za-z0-9_-]*)\2(?![A-Za-z0-9_-])")
+_SHELL_HEREDOC = re.compile(r"(?:^|[;&|(\s])(?:/[^\s]+/)?(?:ba|z|k|da|a)?sh\b|(?:^|[;&|(\s])(?:eval|source)\b")
+
+
+def _sans_heredocs(cmd):
+    """Retire le corps des heredocs non exécutés par un shell (écriture de fichier,
+    message de commit, script Python écrivant un fichier) afin qu'un texte littéral
+    `gh pr merge` ou `git push` dans ce corps ne soit pas jugé comme une commande.
+    Un heredoc envoyé à `sh`/`bash`/`zsh`/`eval` est conservé tel quel ; un heredoc
+    non fermé aussi (fail-safe)."""
+    if "<<" not in cmd or "\n" not in cmd:
+        return cmd
+    lignes = cmd.splitlines(True)
+    sortie = []
+    i, n = 0, len(lignes)
+    while i < n:
+        ligne = lignes[i]
+        m = _HEREDOC_OUVRE.search(ligne)
+        if m and not _SHELL_HEREDOC.search(ligne[:m.start()]):
+            tiret, delim = bool(m.group(1)), m.group(3)
+            j = i + 1
+            trouve = -1
+            while j < n:
+                cand = lignes[j].rstrip("\r\n")
+                if (cand.lstrip("\t") if tiret else cand) == delim:
+                    trouve = j
+                    break
+                j += 1
+            if trouve != -1:
+                sortie.append(ligne)
+                i = trouve + 1
+                continue
+        sortie.append(ligne)
+        i += 1
+    return "".join(sortie)
+
+
 def a_envoyer(cmd, base, courante=_courante, amont=_amont, principales=PRINCIPALES,
               cible_pr=_cible_pr):
     """La raison si la ligne pousse ou fusionne vers une branche principale, sinon None."""
+    cmd = _sans_heredocs(cmd)
     jetons = P._jetons(cmd)
     liees = _boucles(jetons, cmd)
     # Une fusion par l'API, ou une branche principale déplacée à la main.
