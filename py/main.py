@@ -119,7 +119,7 @@ POSER LE HARNAIS SUR UN PROJET — le seul geste à connaître pour démarrer :
   dis          un message à un coéquipier : `dis <agent> "<message>"`
   note         une information pour un agent du poste, sans le réveiller : `note <agent> "<texte>"`
   passation    le récap que la conversation suivante de l'agent recevra
-  report-plan  reporte les tâches `[x]`/`[~]` des todos d'équipe vers `plan.md` (en `[~]`)
+  report-plan  reporte les tâches `[x]` des todos d'équipe vers `plan.md` (en `[~]`)
   crochets-projet  sous Antigravity : les gardes déclarées par le projet
   savoirs      recopie les savoir-faire là où Antigravity les lit
   equipe-vue   l'état de tous les projets d'un atelier — terminal ou `--html`

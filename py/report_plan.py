@@ -2,13 +2,14 @@
 """Report automatique des todos d'une équipe vers le `plan.md` du responsable.
 
 Sans tour d'agent, sans coût en jetons, sans garde bloquante :
-- quand un agent marque `[x]` ou `[~]` dans son `todo.md` une tâche dont le
-  numéro d'étape figure en tête (`6.24`, `**6.24**`, `N3.1`, `C12`, `PA.1`, `4d`),
-  la case de même numéro passe à `[~]` dans le `plan.md` d'un pair et sa ligne
-  `> maj : ...` est redatée ;
+- quand un agent marque `[x]` dans son `todo.md` une tâche dont le numéro
+  d'étape figure en tête (`6.24`, `**6.24**`, `N3.1`, `C12`, `PA.1`, `4d`),
+  la case `[ ]` ou `[>]` de même numéro passe à `[~]` dans le `plan.md` d'un
+  pair et sa ligne `> maj : ...` est redatée ;
+- jamais depuis `[~]` (souvent « en cours ou partiel » chez les agents) ;
 - jamais `[x]` (la vérification reste au responsable du plan) ;
-- ne recule jamais une case déjà `[~]` ou `[x]` ;
-- une étape à plusieurs agents (`(A, B)`) attend qu'ils l'aient tous marquée ;
+- ne touche jamais une case `[!]` (blocage), `[~]` ou `[x]` du plan ;
+- une étape à plusieurs agents (`(A, B)`) attend qu'ils l'aient tous marquée `[x]` ;
 - un numéro inconnu ou voisin (`1.1` contre `1.14`, `4` contre `4d`) ne touche rien.
 """
 import datetime
@@ -27,8 +28,8 @@ except ImportError:  # Windows
 #   - chiffres avec point ou suffixe lettre (ex. 6.24, 1.1, 1.14, 4d)
 _ID = r"(?:[A-Za-z]{1,3}\.?\d+[A-Za-z]?(?:\.\d+[A-Za-z]?)*|\d+\.\d+[A-Za-z]?(?:\.\d+[A-Za-z]?)*|\d+[A-Za-z])"
 
-# Ligne de todo marquée [x] ou [~]
-_TODO_MARQUEE = re.compile(r"^\s*-\s*\[([xX~])\]\s+(.*)$")
+# Ligne de todo marquée [x] uniquement ([~] = en cours ou partiel, ignoré)
+_TODO_MARQUEE = re.compile(r"^\s*-\s*\[([xX])\]\s+(.*)$")
 # Préfixes courants d'une tâche dans le harnais (!haut, @user, ?constat, etc.)
 _TAGS_TETE = re.compile(r"^(?:(?:![A-Za-zÀ-ÿ0-9_-]+|@[A-Za-zÀ-ÿ0-9_-]+|\?[A-Za-zÀ-ÿ0-9_-]+)\s+)+")
 # Numéro en tête de libellé (gras/code toléré), suivi d'un séparateur net (jamais chiffre, lettre, point ou slash)
@@ -76,7 +77,7 @@ def _todo_de(dossier_agent):
 
 
 def numeros_marques(texte):
-    """Ensemble des numéros d'étape (en majuscules) marqués `[x]` ou `[~]` en tête de tâche."""
+    """Ensemble des numéros d'étape (en majuscules) marqués `[x]` en tête de tâche."""
     faits = set()
     for ligne in texte.splitlines():
         m = _TODO_MARQUEE.match(ligne)
@@ -145,7 +146,7 @@ def applique_au_texte(texte, marques_par_nom, horodatage=None):
         m = _PLAN_ETAPE.match(corps)
         if m:
             prefixe, case, suite, num, agents_brut = m.groups()
-            if case not in ("~", "x", "X"):
+            if case in (" ", ">"):
                 agents = [a.strip().lower() for a in agents_brut.split(",") if a.strip()]
                 cle = num.upper()
                 if agents and all(a in marques_par_nom and cle in marques_par_nom[a] for a in agents):

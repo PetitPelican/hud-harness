@@ -19,9 +19,9 @@ class TestExtractionTodo(unittest.TestCase):
     def test_formats_en_tete_et_controle_negatif(self):
         todo = "\n".join([
             "- [x] 6.24 Une tâche simple",
-            "- [~] **N3.1** Avec gras",
+            "- [~] **N3.1** En cours / partiel (ne compte pas)",
             "- [x] !haut @user C12 : avec tags",
-            "- [~] !moyen **PA.1** Audit pannes",
+            "- [x] !moyen **PA.1** Audit pannes",
             "- [x] 4d Suffixe lettre",
             "- [x] 1.1 Numéro court",
             "- [ ] 2.2 Non marquée (ne compte pas)",
@@ -29,7 +29,7 @@ class TestExtractionTodo(unittest.TestCase):
             "- [x] 30/12 Pas un numéro d'étape",
             "- [x] Un titre sans numéro en tête qui cite 9.9 plus loin",
         ])
-        self.assertEqual(R.numeros_marques(todo), {"6.24", "N3.1", "C12", "PA.1", "4D", "1.1"})
+        self.assertEqual(R.numeros_marques(todo), {"6.24", "C12", "PA.1", "4D", "1.1"})
 
 
 class TestReportPlan(unittest.TestCase):
@@ -57,7 +57,8 @@ class TestReportPlan(unittest.TestCase):
             "## Étapes",
             "- [ ] 6.24 (IO) Une tâche faite par IO",
             "- [>] N3.1 (OPS) Une tâche en cours finie par OPS",
-            "- [!] C12 (OPS) Une tâche bloquée marquée [~]",
+            "- [!] C12 (OPS) Blocage (ne doit jamais être effacé même si todo [x])",
+            "- [ ] C13 (OPS) Tâche marquée [~] dans todo (ne doit pas bouger)",
             "- [x] 1.2 (OPS) Déjà vérifiée (ne doit jamais reculer)",
             "- [~] 1.3 (OPS) Déjà en attente (reste [~])",
             "- [ ] 1.14 (PO) Numéro voisin de 1.1 (contrôle négatif)",
@@ -71,8 +72,8 @@ class TestReportPlan(unittest.TestCase):
         ]))
         self.ecrit("Eq IO", "todo.md", "\n".join([
             "- [x] **6.24** Fait et fusionné",
-            "- [~] 3.2 Prêt pour QA",
-            "- [ ] 2.11 Pas encore fini",
+            "- [x] 3.2 Prêt pour QA",
+            "- [~] 2.11 Partiel côté IO (ne suffit pas)",
             "- [x] 99.9 Numéro inconnu du plan",
         ]))
         self.ecrit("Eq PO", "todo.md", "\n".join([
@@ -82,27 +83,29 @@ class TestReportPlan(unittest.TestCase):
         ]))
         self.ecrit("Eq OPS", "todo.md", "\n".join([
             "- [x] N3.1 Fait",
-            "- [~] C12 En attente de vérif",
-            "- [~] 1.2 Ne doit pas faire reculer [x]",
+            "- [x] C12 Marqué fait mais plan est [!]",
+            "- [~] C13 Partiel (ne doit pas reporter)",
+            "- [x] 1.2 Ne doit pas faire reculer [x]",
             "- [x] 4d Fait",
         ]))
 
         res = R.synchronise(os.path.join(self.agents, "Eq IO"), horodatage="2027-01-01 21:05")
-        self.assertEqual(res, {self.plan: ["6.24", "N3.1", "C12", "1.1", "4d", "3.2"]})
+        self.assertEqual(res, {self.plan: ["6.24", "N3.1", "1.1", "4d", "3.2"]})
 
         apres = self.lis_plan()
         self.assertIn("> maj : 2027-01-01 21:05", apres)
         # Passées à [~], jamais [x]
         self.assertIn("- [~] 6.24 (IO)", apres)
         self.assertIn("- [~] N3.1 (OPS)", apres)
-        self.assertIn("- [~] C12 (OPS)", apres)
         self.assertIn("- [~] 1.1 (PO)", apres)
         self.assertIn("- [~] 4d (OPS)", apres)
         self.assertIn("- [~] 3.2 (PO, IO)", apres)
-        # Jamais reculé
+        # Jamais reculé ni effacé un blocage [!]
+        self.assertIn("- [!] C12 (OPS)", apres)
+        self.assertIn("- [ ] C13 (OPS)", apres)
         self.assertIn("- [x] 1.2 (OPS)", apres)
         self.assertIn("- [~] 1.3 (OPS)", apres)
-        # Contrôle négatif : 1.14 intact, 2.11 intact (IO manque), 5.5 intact
+        # Contrôle négatif : 1.14 intact, 2.11 intact (IO seulement [~]), 5.5 intact
         self.assertIn("- [ ] 1.14 (PO)", apres)
         self.assertIn("- [ ] 2.11 (PO, IO)", apres)
         self.assertIn("- [ ] 5.5 (INCONNU)", apres)
