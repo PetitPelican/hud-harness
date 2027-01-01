@@ -110,5 +110,40 @@ class Juge(unittest.TestCase):
         self.assertEqual(out.getvalue(), "", "fail-open : une entrée illisible laisse partir")
 
 
+class RelectureParCarnet(unittest.TestCase):
+    def setUp(self):
+        import tempfile
+        self.td = tempfile.TemporaryDirectory()
+        self.addCleanup(self.td.cleanup)
+        os.makedirs(os.path.join(self.td.name, "brain", "fact"), exist_ok=True)
+        os.makedirs(os.path.join(self.td.name, "brain", "mind"), exist_ok=True)
+        with open(os.path.join(self.td.name, "brain", "fact", "rules.md"), "w", encoding="utf-8") as f:
+            f.write("---\nrelecture-par-carnet: QA\n---\n# Règles\n")
+
+    def test_refuse_relecture_seule_et_laisse_passer_blocage(self):
+        for outil, to in (("SendMessage", "QA"), ("mcp__cockpit__send_message", "f9b94919-493e-4c8b-acc5-4cec3df4fabf")):
+            d_refus = {"tool_name": outil, "cwd": self.td.name, "tool_input": {"to": to, "message": "184 à relire"}}
+            motif = accuse.juge(d_refus)
+            self.assertIsNotNone(motif, outil)
+            self.assertIn("carnet", motif)
+
+            d_bloc = {"tool_name": outil, "cwd": self.td.name, "tool_input": {"to": to, "message": "tout est bloqué, 184 à relire"}}
+            self.assertIsNone(accuse.juge(d_bloc), outil)
+
+    def test_harnais_dis_refuse_vers_qa_et_passe_vers_autre_ou_blocage(self):
+        d1 = {"tool_name": "Bash", "cwd": self.td.name, "tool_input": {"command": 'harnais dis QA "184 à relire"'}}
+        self.assertIsNotNone(accuse.juge(d1))
+        d2 = {"tool_name": "Bash", "cwd": self.td.name, "tool_input": {"command": 'harnais dis QA "tout est bloqué, 184 à relire"'}}
+        self.assertIsNone(accuse.juge(d2))
+        d3 = {"tool_name": "Bash", "cwd": self.td.name, "tool_input": {"command": 'harnais dis OPS "184 à relire"'}}
+        self.assertIsNone(accuse.juge(d3))
+
+    def test_muet_sans_cle_dans_rules(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as autre:
+            d = {"tool_name": "SendMessage", "cwd": autre, "tool_input": {"to": "QA", "message": "184 à relire"}}
+            self.assertIsNone(accuse.juge(d))
+
+
 if __name__ == "__main__":
     unittest.main()

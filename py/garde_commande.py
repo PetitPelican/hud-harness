@@ -58,7 +58,7 @@ import sys
 GARDES = (("mind-guard", "mind_guard"), ("production", "production"), ("coffre-app", "coffre_app"),
           ("coffre", "coffre"), ("consignes", "consignes"), ("contournement", "contournement"),
           ("rafale", "rafale"), ("memoire-machine", "memoire_machine"),
-          ("demande-pr", "demande_pr"), ("envoi", "envoi"))
+          ("demande-pr", "demande_pr"), ("accuse", "accuse"), ("envoi", "envoi"))
 PAR_OUTIL = {"PowerShell": ("production", "coffre-app", "contournement", "rafale", "envoi")}
 DELAI_JUGEMENT = 20.0
 
