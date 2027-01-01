@@ -33,7 +33,9 @@ class Classification(unittest.TestCase):
             ("xcrun simctl boot 1234-ABCD", "prends", "simulateur"),
             ("supabase start", "prends", "base-jetable"),
             ("npx supabase start", "prends", "base-jetable"),
-            ("colima start --cpu 2 --memory 4", "prends", "metabase"),
+            ("colima start --cpu 2 --memory 4", "prends", "base-jetable"),
+            ("colima start --profile metabase", "prends", "metabase"),
+            ("colima start -p autre --cpu 2", "prends", "base-jetable"),
             ("docker compose up -d", "prends", "base-jetable"),
             ("docker compose up", "lance", "base-jetable"),
             ("next build", "lance", "build-web"),
@@ -54,6 +56,21 @@ class Classification(unittest.TestCase):
             res = M.lourde(cmd)
             self.assertIsNotNone(res, cmd)
             self.assertEqual((res[0], res[1]), (mode_att, type_att), cmd)
+
+    def test_colima_profils_et_temoins(self):
+        cas = [
+            ("colima start", "prends", "base-jetable", "colima-default"),
+            ("colima start --cpu 2 --memory 4", "prends", "base-jetable", "colima-default"),
+            ("colima start --profile metabase", "prends", "metabase", "colima-metabase"),
+            ("colima start --profile=metabase --cpu 2", "prends", "metabase", "colima-metabase"),
+            ("colima start -p metabase", "prends", "metabase", "colima-metabase"),
+            ("colima start -p dev --cpu 2", "prends", "base-jetable", "colima-dev"),
+            ("colima start --profile=base", "prends", "base-jetable", "colima-base"),
+        ]
+        for cmd, mode_att, type_att, temoin_att in cas:
+            res = M.lourde(cmd)
+            self.assertIsNotNone(res, cmd)
+            self.assertEqual(res[:3], (mode_att, type_att, temoin_att), cmd)
 
     def test_deja_protegee_passe(self):
         for cmd in (

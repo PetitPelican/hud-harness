@@ -41,7 +41,7 @@ l'agent, qui doit traiter.
 | avant une commande, une lecture, une écriture | les **gardes** : elles refusent, ou demandent le clic de l'humain |
 | avant une question, un message, un sous-agent, une session, une page publiée | une garde pour chacun |
 | après un geste | le journal des commits, l'usage de la mémoire, le témoin des clés passées en clair |
-| fin de tour | les vingt gardes ci-dessous |
+| fin de tour | les vingt-deux gardes ci-dessous |
 
 Quatre principes :
 
@@ -54,7 +54,7 @@ Quatre principes :
 - **Une seule garde par commande.** Un seul démarrage de Python joue toutes les gardes des
   commandes ; au-delà de 20 secondes, elle refuse d'elle-même plutôt que d'être coupée.
 
-## 3. Les vingt gardes de fin de tour
+## 3. Les vingt-deux gardes de fin de tour
 
 Quand l'agent s'apprête à rendre la main, chacune peut le renvoyer travailler.
 Les numéros sautent : des gardes ont été retirées.
@@ -81,6 +81,8 @@ Les numéros sautent : des gardes ont été retirées.
 | **B23** | une todo de plus de quinze tâches ouvertes qui grandit encore |
 | **B24** | un message en attente dans HUD que l'agent ignore |
 | **B25** | un message d'un coéquipier arrivé pendant le tour, pas lu |
+| **B26** | un arrêt sur « j'attends un contrôle » alors qu'une tâche libre reste ouverte |
+| **B27** | une tâche secondaire traitée alors que la priorité n° 1 est active |
 
 **Pourquoi B7.** Une tâche reste vraie jusqu'à ce qu'on la fasse ; un constat peut cesser
 d'être vrai tout seul. On écrit donc dessous la commande qui le rejoue :

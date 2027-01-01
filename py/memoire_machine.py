@@ -147,6 +147,21 @@ def _classe_js(mots):
     return None
 
 
+def _profil_colima(args):
+    """Nom du profil Colima (`--profile`/`-p`), ou `default`."""
+    i, n = 0, len(args)
+    while i < n:
+        a = args[i]
+        if a in ("--profile", "-p") and i + 1 < n and args[i + 1]:
+            return args[i + 1]
+        if a.startswith("--profile=") and len(a) > 10:
+            return a[10:]
+        if a.startswith("-p=") and len(a) > 3:
+            return a[3:]
+        i += 1
+    return "default"
+
+
 def _classe_sous_commande(mots):
     """Rend `(mode, type, temoin)` si la sous-commande est lourde, sinon None.
     `mode` vaut `"lance"` (premier plan) ou `"prends"` (service laissé en fond)."""
@@ -187,7 +202,9 @@ def _classe_sous_commande(mots):
     if p == "supabase" and bas_args and bas_args[0] == "start":
         return ("prends", "base-jetable", "supabase_db")
     if p == "colima" and bas_args and bas_args[0] == "start":
-        return ("prends", "metabase", "colima")
+        profil = _profil_colima(bas_args[1:])
+        kind = "metabase" if profil == "metabase" else "base-jetable"
+        return ("prends", kind, "colima-%s" % profil)
     if p == "docker" and len(bas_args) >= 2 and bas_args[0] == "compose" and "up" in bas_args[1:]:
         detache = any(a in ("-d", "--detach") for a in bas_args[1:])
         return ("prends", "base-jetable", "docker") if detache else ("lance", "base-jetable", None)
