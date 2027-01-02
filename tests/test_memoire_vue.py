@@ -238,6 +238,34 @@ class MemoireVueTests(unittest.TestCase):
             else:
                 os.environ["CLAUDE_CONFIG_DIR"] = old_cfg
 
+    def test_recherche_trois_temps(self):
+        proj = os.path.join(self.tmp, "rech")
+        os.makedirs(os.path.join(proj, "brain", "fact"))
+        os.makedirs(os.path.join(proj, "brain", "mind"))
+        _git(proj, "init", "-q")
+        with open(os.path.join(proj, "brain", "fact", "rules.md"), "w", encoding="utf-8") as f:
+            f.write("# Règles\n\n## Déploiement\nToujours vérifier le certificat avant mise en ligne.\n")
+        self._cree_lecons(proj)
+
+        # Étape 1 : index court
+        r1 = memoire_vue.cherche(proj, "certificat")
+        self.assertEqual(r1["total"], 1)
+        hit = r1["resultats"][0]
+        self.assertEqual(hit["id"], "fait:rules")
+        self.assertEqual(hit["ligne"], 4)
+        self.assertIn("certificat", hit["extrait"])
+
+        # Étape 2 : contexte borné autour de la ligne
+        r2 = memoire_vue.contexte(proj, hit["id"], ligne=hit["ligne"], rayon=2)
+        self.assertIsNotNone(r2)
+        self.assertEqual(r2["sections"][0]["titre"], "Déploiement")
+        self.assertIn("certificat", r2["extrait"])
+
+        # Étape 3 : détail complet
+        r3 = memoire_vue.detail(proj, hit["id"])
+        self.assertIsNotNone(r3)
+        self.assertIn("# Règles", r3["contenu"])
+
 
 if __name__ == "__main__":
     unittest.main()

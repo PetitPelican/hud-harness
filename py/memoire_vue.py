@@ -26,8 +26,11 @@ import socle
 
 AIDE = """Vue unifiée de la mémoire d'un agent (Faits · Esprit · Leçons), en lecture seule.
 
-    harnais memoire [chemin]          résumé lisible dans le terminal
-    harnais memoire [chemin] --json   sortie JSON structurée pour l'interface"""
+    harnais memoire [chemin]                          résumé lisible dans le terminal
+    harnais memoire [chemin] --json                   sortie JSON structurée pour l'interface
+    harnais memoire cherche "<terme>" [chemin]        1. index court (Faits · Esprit · Carnet · Leçons)
+    harnais memoire contexte <id> [chemin]            2. frise / extrait autour d'une entrée
+    harnais memoire detail <id> [chemin]              3. contenu complet de l'entrée ciblée"""
 
 _TITRE_MD = re.compile(r"^\s*#\s+(.+?)\s*$")
 _SECTION_MD = re.compile(r"^\s*##\s+(.+?)\s*$")
@@ -406,6 +409,137 @@ def _affiche_texte(d):
         c["total"], c["actives"], c["dormantes"], c["a_archiver"], c["archivees"]))
 
 
+def _entrees_indexables(d):
+    """Liste plate et stable des entrées de mémoire cherchables, avec un id court
+    déterministe (`fait:rules`, `etat`, `todo`, `carnet:2027-01-Alpha`, `lecon:nom`)."""
+    out = []
+    for f in d["faits"]["fiches"]:
+        out.append({
+            "id": "fait:" + os.path.splitext(f["nom"])[0],
+            "maison": "fait",
+            "titre": f["titre"],
+            "chemin": f["chemin"],
+            "maj": f.get("maj"),
+            "confiance": f.get("confiance"),
+            "etat": "perime" if f.get("perimee") else "actif",
+        })
+    et = d["esprit"]["etat"]
+    if et.get("existe") and et.get("chemin"):
+        out.append({"id": "esprit:etat", "maison": "esprit", "titre": "État de l'agent",
+                    "chemin": et["chemin"], "maj": et.get("maj"), "confiance": None, "etat": "actif"})
+    td = d["esprit"]["todo"]
+    if td.get("existe") and td.get("chemin"):
+        out.append({"id": "esprit:todo", "maison": "esprit", "titre": td.get("parcours") or "Tâches",
+                    "chemin": td["chemin"], "maj": None, "confiance": None, "etat": "actif"})
+    for c in d["esprit"]["carnet"]["fichiers"]:
+        out.append({
+            "id": "carnet:" + os.path.splitext(c["nom"])[0],
+            "maison": "carnet",
+            "titre": c["nom"],
+            "chemin": c["chemin"],
+            "maj": c.get("maj"),
+            "confiance": None,
+            "etat": "actif",
+        })
+    for n in d["lecons"]["notes"]:
+        out.append({
+            "id": "lecon:" + n["nom"],
+            "maison": "lecon",
+            "titre": n["titre"],
+            "chemin": n["chemin"],
+            "maj": n.get("vu"),
+            "confiance": n.get("confiance"),
+            "etat": n.get("etat"),
+        })
+    return out
+
+
+def cherche(depart, terme, limite=15):
+    """Étape 1 (index court) : cherche `terme` dans Faits, Esprit, Carnet et
+    Leçons sans jamais renvoyer les textes complets. Renvoie des lignes d'index
+    compactes (id, maison, titre, score, première ligne qui correspond)."""
+    d = donnees(depart)
+    mots = [m for m in re.split(r"\s+", (terme or "").strip().lower()) if m]
+    if not mots:
+        return {"terme": terme, "total": 0, "resultats": []}
+    resultats = []
+    for e in _entrees_indexables(d):
+        texte = _lis(e["chemin"])
+        if not texte:
+            continue
+        bas = texte.lower()
+        titre_bas = (e["titre"] or "").lower()
+        if not all(m in bas or m in titre_bas for m in mots):
+            continue
+        score = sum(titre_bas.count(m) * 3 + bas.count(m) for m in mots)
+        extrait = ""
+        ligne_num = 1
+        for i, l in enumerate(texte.splitlines(), 1):
+            lb = l.lower()
+            if any(m in lb for m in mots):
+                extrait = l.strip()[:140]
+                ligne_num = i
+                break
+        resultats.append({
+            "id": e["id"],
+            "maison": e["maison"],
+            "titre": e["titre"],
+            "maj": e["maj"],
+            "confiance": e["confiance"],
+            "etat": e["etat"],
+            "score": score,
+            "ligne": ligne_num,
+            "extrait": extrait,
+        })
+    resultats.sort(key=lambda x: (-x["score"], x["id"]))
+    return {"terme": terme, "total": len(resultats), "resultats": resultats[:limite]}
+
+
+def contexte(depart, ident, ligne=1, rayon=6):
+    """Étape 2 (contexte autour) : rend une fenêtre bornée autour de `ligne`
+    et le sommaire des sections du document, sans charger tout le fichier."""
+    d = donnees(depart)
+    cible = next((e for e in _entrees_indexables(d) if e["id"] == ident), None)
+    if cible is None:
+        return None
+    lignes = _lis(cible["chemin"]).splitlines()
+    n = len(lignes)
+    centre = max(1, min(int(ligne or 1), max(1, n)))
+    debut = max(1, centre - rayon)
+    fin = min(n, centre + rayon)
+    sections = []
+    for i, l in enumerate(lignes, 1):
+        m = _SECTION_MD.match(l)
+        if m:
+            sections.append({"ligne": i, "titre": m.group(1).strip()})
+    return {
+        "id": cible["id"],
+        "maison": cible["maison"],
+        "titre": cible["titre"],
+        "chemin": cible["chemin"],
+        "total_lignes": n,
+        "debut": debut,
+        "fin": fin,
+        "extrait": "\n".join("%4d | %s" % (i, lignes[i - 1]) for i in range(debut, fin + 1)),
+        "sections": sections[:20],
+    }
+
+
+def detail(depart, ident):
+    """Étape 3 (lecture ciblée) : rend le contenu complet de l'entrée choisie."""
+    d = donnees(depart)
+    cible = next((e for e in _entrees_indexables(d) if e["id"] == ident), None)
+    if cible is None:
+        return None
+    return {
+        "id": cible["id"],
+        "maison": cible["maison"],
+        "titre": cible["titre"],
+        "chemin": cible["chemin"],
+        "contenu": _lis(cible["chemin"]),
+    }
+
+
 def main(args):
     args = list(args)
     if "-h" in args or "--help" in args:
@@ -413,7 +547,64 @@ def main(args):
         return 0
     en_json = "--json" in args
     pos = [a for a in args if a != "--json"]
-    depart = pos[0] if pos else (os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd())
+    defaut_dir = os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd()
+
+    if pos and pos[0] == "cherche":
+        if len(pos) < 2:
+            sys.stderr.write("harnais memoire cherche : préciser un terme.\n")
+            return 2
+        terme = pos[1]
+        depart = pos[2] if len(pos) >= 3 else defaut_dir
+        res = cherche(depart, terme)
+        if en_json:
+            sys.stdout.write(json.dumps(res, ensure_ascii=False) + "\n")
+        else:
+            print("Recherche « %s » : %d résultat(s)" % (terme, res["total"]))
+            for r in res["resultats"]:
+                print("  %-26s l.%-4d [%s] %s" % (r["id"], r["ligne"], r["etat"] or "-", r["extrait"]))
+        return 0
+
+    if pos and pos[0] == "contexte":
+        if len(pos) < 2:
+            sys.stderr.write("harnais memoire contexte : préciser un id.\n")
+            return 2
+        ident = pos[1]
+        ligne = 1
+        depart = defaut_dir
+        reste = pos[2:]
+        if reste and reste[0].isdigit():
+            ligne = int(reste[0])
+            reste = reste[1:]
+        if reste:
+            depart = reste[0]
+        res = contexte(depart, ident, ligne=ligne)
+        if res is None:
+            sys.stderr.write("harnais memoire contexte : introuvable (%s)\n" % ident)
+            return 1
+        if en_json:
+            sys.stdout.write(json.dumps(res, ensure_ascii=False) + "\n")
+        else:
+            print("%s (%s, lignes %d-%d/%d)\n%s" % (
+                res["id"], res["titre"], res["debut"], res["fin"], res["total_lignes"], res["extrait"]))
+        return 0
+
+    if pos and pos[0] == "detail":
+        if len(pos) < 2:
+            sys.stderr.write("harnais memoire detail : préciser un id.\n")
+            return 2
+        ident = pos[1]
+        depart = pos[2] if len(pos) >= 3 else defaut_dir
+        res = detail(depart, ident)
+        if res is None:
+            sys.stderr.write("harnais memoire detail : introuvable (%s)\n" % ident)
+            return 1
+        if en_json:
+            sys.stdout.write(json.dumps(res, ensure_ascii=False) + "\n")
+        else:
+            sys.stdout.write(res["contenu"])
+        return 0
+
+    depart = pos[0] if pos else defaut_dir
     d = donnees(depart)
     if en_json:
         sys.stdout.write(json.dumps(d, ensure_ascii=False) + "\n")
