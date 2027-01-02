@@ -174,7 +174,7 @@ def chemin_lu(d):
     for cle in ("tool_input", "tool_response"):
         o = d.get(cle)
         if isinstance(o, dict):
-            for k in ("file_path", "filePath"):
+            for k in ("file_path", "filePath", "Path", "path"):
                 s = o.get(k)
                 if isinstance(s, str) and s:
                     trouve = s
@@ -237,6 +237,8 @@ def note_l_usage(fichier, nom, session, aujourdhui):
     if isinstance(e, dict):
         e["vu"] = aujourdhui
         e["n"] = _plus_un(_entier(e.get("n")) or 0)
+        if e.get("etat") == "dormante":
+            e.pop("etat", None)
 
     # LE REGISTRE DE LECTURE — repris à sense-lab, qui l'appelle ReadTracker.
     # Il retient ce qui a été lu DEPUIS LE DERNIER VERDICT, et rien d'autre :
@@ -290,7 +292,8 @@ def lecture_d_un_fait(entree):
     # LOT 3.4 : chaque ouverture d'une fiche est comptée, périmée ou non.
     import os
     if os.path.isfile(chemin):
-        faits.note_la_lecture(chemin, faits._agent())
+        qui = d.get("cwd") if isinstance(d.get("cwd"), str) and d.get("cwd") else faits._agent()
+        faits.note_la_lecture(chemin, qui, session=s if isinstance(s, str) else "")
     m = faits.dit_a_la_lecture(chemin, s if isinstance(s, str) else "")
     if m:
         import sys

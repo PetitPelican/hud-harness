@@ -267,21 +267,29 @@ def resultat(mult):
     punie pour un échec d'aujourd'hui, et la première semaine d'usage ferait
     chuter la mémoire entière."""
     _, session, racine = ctx()
+    n_faits = 0
+    try:
+        import faits
+        fact_dir = faits.fact_de(racine)
+        if fact_dir and session:
+            n_faits = faits.resultat_lectures(fact_dir, session, mult)
+    except Exception as e:
+        sys.stderr.write("harnais : confiance faits ignorée (%s)\n" % e)
     mem = memoire_auto(racine)
     if mem is None:
-        return 0
+        return n_faits
     f = os.path.join(mem, ".usage.json")
     if os.path.exists(f):
         d = _json_objet(lis(f))
         if d is None:
-            return 0
+            return n_faits
     else:
         d = {}
     enc = d.get("_encours")
     brut = enc.get(session) if isinstance(enc, dict) else None
     lot = [x for x in brut if isinstance(x, str)] if isinstance(brut, list) else []
     if not lot:
-        return 0
+        return n_faits
     import nature
     niveau_note = _re(r"^> \*\*(mesuré|observé|supposé|dit|lu)\*\*", "m")
     for nom in lot:

@@ -180,7 +180,9 @@ def racine(slug):
     b = os.environ.get("CLAUDE_MEMOIRE_RACINE")
     if b:
         return os.path.join(b, slug, "memory")
-    return os.path.join(maison(), ".claude/projects", slug, "memory")
+    cfg = os.environ.get("CLAUDE_CONFIG_DIR")
+    base = cfg if cfg else os.path.join(maison(), ".claude")
+    return os.path.join(base, "projects", slug, "memory")
 
 
 def _lire(p):
@@ -639,3 +641,99 @@ def main(args):
     print("  %s%d archivée(s), %d endormie(s). Index mis à jour.%s\n"
           % (G, bouge, len(dormantes), Z))
     return 0
+
+
+def applique_auto(mem, auj=None):
+    """Exécution silencieuse et automatique du curateur, au plus UNE fois par
+    jour par projet (appelée au `SessionStart`). Ne supprime jamais rien :
+    déplace les notes à archiver dans `archive/`, met à jour `MEMORY.md` et
+    marque les dormantes dans `.usage.json`. Rend `(archivees, endormies)`."""
+    if not mem or not os.path.isdir(mem):
+        return (0, 0)
+    auj_d = auj if auj is not None else aujourdhui()
+    auj_s = auj_d.strftime("%Y-%m-%d")
+    u = usage(mem)
+    if _as_str(u.get("_curateur")) == auj_s:
+        return (0, 0)
+    if "_depuis" not in u:
+        u["_depuis"] = auj_s
+    depuis = _as_str(u.get("_depuis"))
+    try:
+        depuis_j = (auj_d - datetime.datetime.strptime(depuis, "%Y-%m-%d").date()).days if depuis else 0
+    except ValueError:
+        depuis_j = 0
+
+    try:
+        noms = sorted(os.listdir(mem))
+    except OSError:
+        return (0, 0)
+    cles = []
+    notes = {}
+    for nom in noms:
+        stem, ext = os.path.splitext(nom)
+        if ext == ".md" and stem.upper() != "MEMORY":
+            cles.append(stem)
+            notes[stem] = entete(os.path.join(mem, nom))
+
+    def _chemin(n):
+        return os.path.join(mem, "%s.md" % n)
+
+    dormantes, a_archiver = [], []
+    for n in cles:
+        e = u.get(n)
+        if not isinstance(e, dict):
+            e = {}
+        if _as_bool(_get(e, "epingle")) is True:
+            continue
+        niv = niveau(_chemin(n))
+        declaree = notes[n].get("nature")
+        s_dorm, s_arch = seuils(e, niv, declaree)
+        vu = _as_str(_get(e, "vu")) or None
+        if vu is None:
+            d = float(depuis_j)
+        else:
+            try:
+                d = float((auj_d - datetime.datetime.strptime(vu, "%Y-%m-%d").date()).days)
+            except ValueError:
+                continue
+        if d >= s_arch:
+            a_archiver.append(n)
+        elif d >= s_dorm:
+            dormantes.append(n)
+
+    arch = os.path.join(mem, "archive")
+    bouge = 0
+    if a_archiver:
+        try:
+            os.makedirs(arch, exist_ok=True)
+        except OSError:
+            pass
+        for n in a_archiver:
+            src = _chemin(n)
+            if os.path.exists(src):
+                try:
+                    os.replace(src, os.path.join(arch, "%s.md" % n))
+                    bouge += 1
+                except OSError:
+                    pass
+    idx = os.path.join(mem, "MEMORY.md")
+    if bouge > 0 and os.path.exists(idx):
+        t = _lire(idx)
+        if t is not None:
+            gardees = [l for l in _lignes(t)
+                       if not any(("(%s.md)" % n) in l for n in a_archiver)]
+            texte = "\n".join(gardees).rstrip("\n") + "\n"
+            try:
+                with open(idx, "w", encoding="utf-8", newline="") as h:
+                    h.write(texte)
+            except OSError:
+                pass
+    for n in dormantes:
+        e = u.get(n)
+        if not isinstance(e, dict):
+            e = {}
+        e["etat"] = "dormante"
+        u[n] = e
+    u["_curateur"] = auj_s
+    ecrire_usage(mem, u)
+    return (bouge, len(dormantes))

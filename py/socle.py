@@ -122,9 +122,12 @@ def dossier_de_la_memoire(d):
 
 
 def memoire_auto(racine):
-    """La mémoire auto d'un projet (`~/.claude/projects/<clé>/memory`), ou None."""
+    """La mémoire auto d'un projet (`$CLAUDE_CONFIG_DIR/projects/<clé>/memory` ou
+    `~/.claude/projects/<clé>/memory`), ou None."""
     slug = cle_memoire(dossier_de_la_memoire(racine))
-    m = os.path.join(maison(), ".claude", "projects", slug, "memory")
+    cfg = os.environ.get("CLAUDE_CONFIG_DIR")
+    base = cfg if cfg else os.path.join(maison(), ".claude")
+    m = os.path.join(base, "projects", slug, "memory")
     return m if os.path.isdir(m) else None
 
 

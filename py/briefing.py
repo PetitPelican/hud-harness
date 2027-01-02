@@ -1416,6 +1416,15 @@ def _main(entree):
         # les agents au repos sont endormis chaque nuit pour prendre la dernière).
         import versions
         versions.note(charge)
+        # CURATEUR AUTOMATIQUE (1× par jour par projet, fail-open) :
+        # endort et archive les leçons de méthode périmées sans jamais rien effacer.
+        try:
+            import curateur
+            mem_auto = socle.memoire_auto(depart_de(charge))
+            if mem_auto:
+                curateur.applique_auto(mem_auto)
+        except Exception as e:      # noqa — le briefing part quand même
+            sys.stderr.write("harnais : curateur auto ignoré (%s)\n" % e)
     # AVANT TOUT RETOUR ANTICIPÉ : le briefing se tait quand rien n'a changé,
     # mais un message de pair ou une demande `!cible` ne se taisent jamais.
     # Antigravity relève les savoir-faire AVANT ce moment : on les tient donc aussi

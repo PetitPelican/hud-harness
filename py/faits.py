@@ -598,8 +598,10 @@ def lis_lectures(fact):
     return v
 
 
-def note_la_lecture(chemin, agent, jour=None):
-    """Compte une ouverture de la fiche `chemin` par `agent` (son dossier)."""
+def note_la_lecture(chemin, agent, jour=None, session=""):
+    """Compte une ouverture de la fiche `chemin` par `agent` (son dossier) et
+    retient la fiche lue dans `_encours[session]` pour la mise à jour causale
+    de la confiance en fin de tour."""
     import datetime
     import socle
     p = os.path.realpath(chemin)
@@ -618,7 +620,55 @@ def note_la_lecture(chemin, agent, jour=None):
     ag[qui] = (ag.get(qui) if isinstance(ag.get(qui), int) else 0) + 1
     f["agents"] = ag
     v["fiches"][nom] = f
+    if isinstance(session, str) and session:
+        enc = v.get("_encours")
+        if not isinstance(enc, dict):
+            enc = {}
+            v["_encours"] = enc
+        lot = enc.get(session)
+        if not isinstance(lot, list):
+            lot = []
+            enc[session] = lot
+        if nom not in lot:
+            lot.append(nom)
+        if len(lot) > 40:
+            del lot[0:len(lot) - 40]
     socle.ecrire_json(_lectures(fact), v)
+
+
+def resultat_lectures(fact, session, mult):
+    """Applique un résultat (REUSSITE, GARDE, DEMENTI) aux fiches de faits lues
+    depuis le dernier verdict dans cette session, puis vide `_encours[session]`."""
+    import nature
+    import socle
+    if not fact or not session:
+        return 0
+    v = lis_lectures(fact)
+    enc = v.get("_encours")
+    brut = enc.get(session) if isinstance(enc, dict) else None
+    lot = [x for x in brut if isinstance(x, str)] if isinstance(brut, list) else []
+    if not lot:
+        return 0
+    fiches = v["fiches"]
+    for nom in lot:
+        f = fiches.get(nom)
+        if not isinstance(f, dict):
+            continue
+        if "conf" not in f:
+            f["conf"] = nature.depart("mesuré", nature.Maison.Faits)
+        c = f["conf"]
+        c = (c * mult) if (isinstance(c, (int, float)) and not isinstance(c, bool)) else 80.0
+        try:
+            c = float("%.1f" % c)
+        except (ValueError, OverflowError):
+            pass
+        f["conf"] = 100 if c > 100.0 else (1 if c < 1.0 else c)
+        r = f.get("res")
+        f["res"] = (r if (isinstance(r, int) and not isinstance(r, bool)) else 0) + 1
+    if isinstance(enc, dict):
+        enc.pop(session, None)
+    socle.ecrire_json(_lectures(fact), v)
+    return len(lot)
 
 
 def _jours(depuis_iso, jour_iso):

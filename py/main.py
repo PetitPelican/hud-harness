@@ -104,6 +104,7 @@ TABLE = {
     "opencode-pont": ("opencode", "pont", "stdin"),
     "filet":         ("filet", "main", "code"),
     "report-plan":   ("report_plan", "main", "code"),
+    "memoire":       ("memoire_vue", "main", "code"),
 }
 
 AIDE = """harnais — le socle agentique
@@ -149,6 +150,7 @@ POSER LE HARNAIS SUR UN PROJET — le seul geste à connaître pour démarrer :
 À LA MAIN, pour comprendre ce que je vois :
   curateur     la mémoire auto de ce projet : ce qui sert, ce qui dort,
                ce qu'un résultat a démenti · `--appliquer` pour ranger
+  memoire      vue unifiée (Faits · Esprit · Leçons) d'un agent (`--json` pour l'interface)
   resolution   où vit la mémoire de ce dossier (JSON complet)
   bascule      bascule un projet d'un canal de hooks à l'autre
   maj          A B… le paquet à la version du marché pour ces dossiers, chacun relu après ·

@@ -207,7 +207,15 @@ def entree(d):
         out["tool_input"] = ti
         out["tool_use_id"] = tc.get("id") or ""
         if moment == "PostToolUse":
-            out["tool_response"] = {"error": d.get("error") or ""}
+            rep = {"error": d.get("error") or ""}
+            res = d.get("toolResult")
+            if isinstance(res, str) and res:
+                rep["output"] = res
+            elif isinstance(res, dict):
+                for k in ("output", "stdout", "stderr", "content"):
+                    if isinstance(res.get(k), str) and res.get(k):
+                        rep[k] = res[k]
+            out["tool_response"] = rep
     if moment == "PreInvocation":
         out["prompt"] = d.get("lastUserInput") or ""
     if moment == "SessionStart":
